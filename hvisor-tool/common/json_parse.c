@@ -1,5 +1,6 @@
 #include "json_parse.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
 #include <stdlib.h>
@@ -22,7 +23,11 @@ static int parse_json_number_string(const cJSON *const json_str,
     }
 
     const char *str = json_str->valuestring;
-    char *endptr = 0;
+    while (isspace((unsigned char)*str))
+        str++;
+    if (*str == '-')
+        return -1;
+    char *endptr = NULL;
 
     // Clear errno before calling strtoumax
     errno = 0;
@@ -58,11 +63,15 @@ static int parse_json_number(const cJSON *const json_item,
     }
 
     if (cJSON_IsNumber(json_item)) {
-        if (json_item->valueint < 0) {
-            // Prevent negative numbers from wrapping around
+        // cJSON saturates valueint at INT_MAX. Its double preserves all
+        // consecutive integers through 2^53 - 1; use strings above that.
+        double number = json_item->valuedouble;
+        if (!(number >= 0 && number < 0x1p53))
             return -1;
-        }
-        *result = (uintmax_t)json_item->valueint;
+        uintmax_t integer = (uintmax_t)number;
+        if ((double)integer != number)
+            return -1;
+        *result = integer;
         return 0;
     }
 
