@@ -7,6 +7,7 @@ mb2_boot_lds := $(mb2_boot_dir)/mb2_boot.ld
 mb2_boot_o := $(mb2_boot_out_dir)/mb2_boot.o
 mb2_boot_elf := $(mb2_boot_out_dir)/mb2_boot.elf
 mb2_boot_bin := $(mb2_boot_out_dir)/mb2_boot.bin
+mb2_boot_cmd := $(mb2_boot_out_dir)/mb2_boot.cmd
 
 AS ?= as
 LD ?= ld
@@ -23,12 +24,17 @@ mb2_boot_flags := --32 -msyntax=intel -mnaked-reg
 mb2_boot_flags += --defsym MB2_STACK=$(MB2_STACK)
 mb2_boot_flags += --defsym MB2_TSS_DESCRIPTOR=$(MB2_TSS_DESC)
 
-mb2_boot: | $(mb2_boot_out_dir) $(mb2_boot_bin)
+mb2_boot: $(mb2_boot_bin)
 
 $(mb2_boot_out_dir):
 	mkdir -p $@
 
-$(mb2_boot_o): $(mb2_boot_src)
+$(mb2_boot_cmd): mb2_check_command | $(mb2_boot_out_dir)
+	@set -e; tmp="$@.$$$$"; \
+	printf '%s\n' $(AS) $(mb2_boot_flags) > "$$tmp"; \
+	if cmp -s "$$tmp" "$@"; then rm -f "$$tmp"; else mv -f "$$tmp" "$@"; fi
+
+$(mb2_boot_o): $(mb2_boot_src) $(mb2_boot_cmd)
 	$(AS) $(mb2_boot_flags) $< -o $@
 
 $(mb2_boot_elf): $(mb2_boot_o) $(mb2_boot_lds)
@@ -37,4 +43,4 @@ $(mb2_boot_elf): $(mb2_boot_o) $(mb2_boot_lds)
 $(mb2_boot_bin): $(mb2_boot_elf)
 	$(OBJCOPY) $< --strip-all -O binary $@
 
-.PHONY: mb2_boot
+.PHONY: mb2_boot mb2_check_command
