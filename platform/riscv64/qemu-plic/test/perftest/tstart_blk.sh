@@ -113,13 +113,14 @@ expect {
 }
 expect {
     "root@(none):/home/riscv64# " {
-        send "./test/bench/bench_blk.sh\r"
+        send "./test/bench/bench_blk.sh || echo BLK_BENCH_'FAILED'\r"
     }
     timeout { fail "bench_blk start timeout" }
 }
 set timeout 300
 expect {
     "=== Done ===" { send_user "\n\[blk bench done\]\n" }
+    "BLK_BENCH_FAILED" { fail "bench_blk failed" }
     timeout { fail "bench_blk timeout" }
 }
 set timeout 600
