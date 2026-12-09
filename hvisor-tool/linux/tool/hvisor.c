@@ -1174,7 +1174,7 @@ int main(int argc, char *argv[]) {
             help(1);
         }
     } else if (strcmp(argv[1], "virtio") == 0) {
-        if (argc < 3)
+        if (argc != 4)
             help(1);
 
         if (strcmp(argv[2], "start") == 0) {
