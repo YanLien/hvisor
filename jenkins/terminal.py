@@ -179,6 +179,7 @@ class LogCollector:
 
     def start(self) -> None:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._stop.clear()
         if self.console:
             self._console_thread = threading.Thread(
                 target=self._console_loop, name="LogCollectorConsole", daemon=True
@@ -192,7 +193,7 @@ class LogCollector:
     def stop(self) -> None:
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=5.0)
+            self._thread.join()
             self._thread = None
         deadline = time.monotonic() + 1.0
         while time.monotonic() < deadline:
