@@ -59,42 +59,10 @@ QEMU_ARGS += -nographic
 $(hvisor_bin): elf boot mb2_boot
 	$(OBJCOPY) $(hvisor_elf) --strip-all -O binary $@
 	cp $(hvisor_elf) $(image_dir)/iso/boot
-	mkdir -p $(image_dir)/iso/boot/kernel
-
-	if [ -f $(zone0_boot) ]; then \
-		cp $(zone0_boot) $(image_dir)/iso/boot/kernel; \
-	else \
-		echo "Warning: $(zone0_boot) not found, skipping"; \
-	fi
-
-	if [ -f $(zone0_setup) ]; then \
-		cp $(zone0_setup) $(image_dir)/iso/boot/kernel; \
-	else \
-		echo "Warning: $(zone0_setup) not found, skipping"; \
-	fi
-
-	if [ -f $(zone0_vmlinux) ]; then \
-		cp $(zone0_vmlinux) $(image_dir)/iso/boot/kernel; \
-	else \
-		echo "Warning: $(zone0_vmlinux) not found, skipping"; \
-	fi
-
-	if [ -f $(zone0_asterinas) ]; then \
-		cp $(zone0_asterinas) $(image_dir)/iso/boot/kernel; \
-	else \
-		echo "Warning: $(zone0_asterinas) not found, skipping"; \
-	fi
-
+	sh platform/x86_64/stage-iso-modules.sh "$(image_dir)/iso/boot/kernel" \
+		"$(zone0_boot)" "$(zone0_setup)" "$(zone0_vmlinux)" \
+		"$(zone0_asterinas)" "$(zone0_initrd)" "$(zone1_mb2_boot)"
 	mkdir -p $(image_dir)/virtdisk
-
-	if [ -f $(zone0_initrd) ]; then \
-		cp $(zone0_initrd) $(image_dir)/iso/boot/kernel; \
-	else \
-		echo "Warning: $(zone0_initrd) not found, skipping"; \
-	fi
-	if [ -f $(zone1_mb2_boot) ]; then \
-		cp $(zone1_mb2_boot) $(image_dir)/iso/boot/kernel; \
-	fi
 
 	if command -v xorriso >/dev/null 2>&1; then \
 		grub-mkrescue /usr/lib/grub/x86_64-efi -o $(image_dir)/virtdisk/hvisor.iso $(image_dir)/iso; \

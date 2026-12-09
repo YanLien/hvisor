@@ -41,26 +41,8 @@ QEMU_ARGS += -drive file=$(image_dir)/virtdisk/hvisor.iso,format=raw,index=0,med
 $(hvisor_bin): elf boot
 	$(OBJCOPY) $(hvisor_elf) --strip-all -O binary $@
 	cp $(hvisor_elf) $(image_dir)/iso/boot
-	mkdir -p $(image_dir)/iso/boot/kernel
-
-	if [ -f $(zone0_boot) ]; then \
-		cp $(zone0_boot) $(image_dir)/iso/boot/kernel; \
-	else \
-		echo "Warning: $(zone0_boot) not found, skipping"; \
-	fi
-
-	if [ -f $(zone0_setup) ]; then \
-		cp $(zone0_setup) $(image_dir)/iso/boot/kernel; \
-	else \
-		echo "Warning: $(zone0_setup) not found, skipping"; \
-	fi
-
-	if [ -f $(zone0_vmlinux) ]; then \
-		cp $(zone0_vmlinux) $(image_dir)/iso/boot/kernel; \
-	else \
-		echo "Warning: $(zone0_vmlinux) not found, skipping"; \
-	fi
-
+	sh platform/x86_64/stage-iso-modules.sh "$(image_dir)/iso/boot/kernel" \
+		"$(zone0_boot)" "$(zone0_setup)" "$(zone0_vmlinux)"
 	mkdir -p $(image_dir)/virtdisk
 
 	if command -v xorriso >/dev/null 2>&1; then \
