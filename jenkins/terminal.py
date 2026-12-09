@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import codecs
 import os
 import queue
 import re
@@ -168,6 +169,7 @@ class LogCollector:
         self.backend = backend
         self.log_path = log_path
         self.encoding = encoding
+        self._decoder = codecs.getincrementaldecoder(encoding)(errors="replace")
         self.console = console
         self.poll_interval = poll_interval
         self._lock = threading.Lock()
@@ -179,6 +181,7 @@ class LogCollector:
 
     def start(self) -> None:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._decoder.reset()
         if self.console:
             self._console_thread = threading.Thread(
                 target=self._console_loop, name="LogCollectorConsole", daemon=True
@@ -192,16 +195,15 @@ class LogCollector:
     def stop(self) -> None:
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=5.0)
+            self._thread.join()
             self._thread = None
         deadline = time.monotonic() + 1.0
         while time.monotonic() < deadline:
             chunk = self.backend.read()
             if not chunk:
                 break
-            self._append(
-                chunk.decode(self.encoding, errors="replace"), emit_console=False
-            )
+            self._append(self._decoder.decode(chunk), emit_console=False)
+        self._append(self._decoder.decode(b"", final=True), emit_console=False)
         if self.console:
             self._console_queue.put(None)
             if self._console_thread is not None:
@@ -242,7 +244,7 @@ class LogCollector:
         while not self._stop.is_set():
             chunk = self.backend.read()
             if chunk:
-                self._append(chunk.decode(self.encoding, errors="replace"))
+                self._append(self._decoder.decode(chunk))
                 continue
             time.sleep(self.poll_interval)
 
