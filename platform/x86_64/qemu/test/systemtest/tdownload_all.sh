@@ -8,7 +8,7 @@ BASE_URL="https://github.com/Solicey/hvisor_env_img_x86_64/releases/download/$RE
 ZIP_PARTS=(
   "rootfs1.zip"
 )
-ROOTFS_SRC_PATH="/home/sora/actions-runner/rootfs1.img"
+ROOTFS_SRC_PATH="${ROOTFS_SRC_PATH:-/home/sora/actions-runner/rootfs1.img}"
 ZIP_OUTPUT="rootfs1.zip"
 UNZIP_DIR="platform/x86_64/qemu/image/virtdisk"          # Extraction directory
 ROOTFS_FILE="${UNZIP_DIR}/rootfs1.img"
@@ -74,19 +74,34 @@ download_file() {
   return 1
 }
 
+# Publish the image only after a complete copy so a retry can reuse the cache.
+prepare_rootfs() (
+  mkdir -p "$UNZIP_DIR" || exit 1
+  local tmp_image
+  tmp_image=$(sudo mktemp "${ROOTFS_FILE}.XXXXXX") || exit 1
+  trap 'sudo rm -f -- "$tmp_image"' EXIT
+  sudo cp --preserve=mode -- "$ROOTFS_SRC_PATH" "$tmp_image" || exit 1
+  if [ ! -s "$tmp_image" ]; then
+    echo "Empty rootfs image: $ROOTFS_SRC_PATH" >&2
+    exit 1
+  fi
+  sudo mv -T -- "$tmp_image" "$ROOTFS_FILE"
+)
+
 # Main process
 main() {
   check_dependencies
 
   # Check if final files exist
-  if [ -f "$ROOTFS_FILE" ] && [ -f "$SETUP_FILE" ] && [ -f "$VMLINUX_FILE" ]; then
+  if [ -f "$ROOTFS_FILE" ] && [ -s "$ROOTFS_FILE" ] && [ -f "$SETUP_FILE" ] && [ -f "$VMLINUX_FILE" ]; then
     echo -e "${GREEN}All files already exist:\n- setup.bin: $SETUP_FILE\n- vmlinux.bin: $VMLINUX_FILE\n- rootfs file: $ROOTFS_FILE${NC}"
     exit 0
   fi
 
   # rootfs1.img
-  mkdir -p "${UNZIP_DIR}"
-  sudo cp "${ROOTFS_SRC_PATH}" "${ROOTFS_FILE}"
+  if [ ! -f "$ROOTFS_FILE" ] || [ ! -s "$ROOTFS_FILE" ]; then
+    prepare_rootfs || exit 1
+  fi
 
   # Download setup.bin
   echo -e "${YELLOW}Downloading setup.bin: $SETUP_FILE ...${NC}"
