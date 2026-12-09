@@ -59,8 +59,8 @@ static void __attribute__((noreturn)) help(int exit_status) {
 void *read_file(const char *filename, uint64_t *filesize) {
     int fd;
     struct stat st;
-    void *buf;
-    ssize_t len;
+    char *buf;
+    size_t total = 0;
 
     fd = open(filename, O_RDONLY);
     if (fd < 0) {
@@ -75,20 +75,40 @@ void *read_file(const char *filename, uint64_t *filesize) {
 
     long page_size = sysconf(_SC_PAGESIZE);
 
-    // Calculate buffer size, ensuring alignment to page boundary
-    ssize_t buf_size = (st.st_size + page_size - 1) & ~(page_size - 1);
-
-    buf = malloc(buf_size);
-    memset(buf, 0, buf_size);
-
-    len = read(fd, buf, st.st_size);
-    if (len < 0) {
-        perror("read_file: read failed");
+    if (page_size <= 0 || st.st_size < 0 ||
+        (uintmax_t)st.st_size > SIZE_MAX - (size_t)page_size) {
+        log_error("read_file: invalid file size for %s", filename);
         exit(1);
     }
 
+    size_t size = (size_t)st.st_size;
+    // Preserve page padding and leave room for string consumers' terminator.
+    size_t padded = (size + page_size - 1) & ~((size_t)page_size - 1);
+    buf = calloc(1, padded + 1);
+    if (!buf) {
+        perror("read_file: calloc");
+        exit(1);
+    }
+
+    while (total < size) {
+        size_t remaining = size - total;
+        ssize_t count = read(fd, buf + total,
+                             remaining > SSIZE_MAX ? SSIZE_MAX : remaining);
+        if (count < 0) {
+            if (errno == EINTR)
+                continue;
+            perror("read_file: read failed");
+            exit(1);
+        }
+        if (count == 0) {
+            log_error("read_file: unexpected EOF in %s", filename);
+            exit(1);
+        }
+        total += count;
+    }
+
     if (filesize)
-        *filesize = len;
+        *filesize = total;
 
     close(fd);
 
