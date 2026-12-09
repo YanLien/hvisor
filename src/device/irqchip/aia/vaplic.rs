@@ -326,8 +326,8 @@ impl VirtualAPLIC {
                             error!("hvisor's vAPLIC only supports MSI-mode");
                             return 0;
                         }
-                        let cpu_set = this_cpu_data().zone.as_ref().unwrap().cpu_set();
-                        let Some(phys_hart_id) = vhart_to_phart(&cpu_set, hart_id) else {
+                        let zone = this_cpu_data().zone.as_ref().unwrap();
+                        let Some(phys_hart_id) = zone.read().guest_to_phys_cpu(hart_id) else {
                             error!(
                                 "vAPLIC target for IRQ {}: hart {} is outside the zone",
                                 irq_id, hart_id

@@ -24,7 +24,7 @@ use crate::arch::cpu::this_cpu_id;
 use crate::arch::zone::HvArchZoneConfig;
 use crate::config::{BitmapWord, HvZoneConfig, CONFIG_INTERRUPTS_BITMAP_BITS_PER_WORD};
 use crate::consts::MAX_ZONE_NUM;
-use crate::cpu_data::{this_cpu_data, CpuSet};
+use crate::cpu_data::this_cpu_data;
 use crate::error::HvResult;
 use crate::memory::HostPhysAddr;
 use crate::memory::MMIOAccess;
@@ -118,13 +118,13 @@ pub fn vaplic_pulse(_irq_post: &IrqPostGuard, zone_id: usize, irq: usize) -> boo
     else {
         return false;
     };
-    let Some(cpu_set) = find_zone(zone_id).map(|zone| zone.read().cpu_set()) else {
+    let Some(zone) = find_zone(zone_id) else {
         return false;
     };
     let vhart = ((target >> 18) & 0x3FFF) as usize;
     // let guest = (target >> 12) & 0x3F;
     let eiid = target & 0x3FF;
-    let Some(hart) = vhart_to_phart(&cpu_set, vhart) else {
+    let Some(hart) = zone.read().guest_to_phys_cpu(vhart) else {
         warn!(
             "drop vAPLIC IRQ {} of zone {} to vhart {} outside the zone",
             irq, zone_id, vhart
@@ -133,13 +133,6 @@ pub fn vaplic_pulse(_irq_post: &IrqPostGuard, zone_id: usize, irq: usize) -> boo
     };
     imsic_trigger(hart as u32, IMSIC_GUEST_INDEX as u32, eiid);
     true
-}
-
-// Transfer vhart_id to phart_id. The guest writes the target, so the hart must stay inside
-// its zone.
-fn vhart_to_phart(cpu_set: &CpuSet, vhart: usize) -> Option<usize> {
-    let hart = cpu_set.first_cpu()? + vhart;
-    cpu_set.contains_cpu(hart).then_some(hart)
 }
 
 /// Print all keys in the VAPLIC_MAP for debugging purposes.

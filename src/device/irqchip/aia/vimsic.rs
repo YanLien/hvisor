@@ -46,18 +46,16 @@ pub fn msi_pte_encode_basic(hpa: usize) -> [u8; MSI_PTE_BYTES] {
     out
 }
 
-/// Fill a 4 KiB MSI page table: PTE index is `vcpu_id = cpu_id - first_cpu` (guest ordinal).
+/// Fill a 4 KiB MSI page table: PTEs are indexed by guest hart number.
 fn msi_pt_fill(
     frame: &mut Frame,
     zone_id: usize,
     cpu_ids: &[usize],
-    first_cpu: usize,
     imsic_base: usize,
     guest_num: usize,
 ) {
     frame.clear();
-    for &cpu_id in cpu_ids {
-        let vcpu_id = cpu_id - first_cpu;
+    for (vcpu_id, &cpu_id) in cpu_ids.iter().enumerate() {
         assert!(
             vcpu_id < MSI_PTE_COUNT,
             "MSI PTE index (vcpu_id) {} exceeds table capacity {}",
@@ -99,16 +97,14 @@ fn msi_pt_fill(
 pub fn vimsic_init(zone: &Zone, imsic_base: usize, guest_num: usize) -> Frame {
     let size = crate::memory::PAGE_SIZE;
 
-    let cpu_ids: Vec<_> = zone.cpu_set().iter().collect();
-    let first_cpu = zone
-        .cpu_set()
-        .first_cpu()
-        .expect("vimsic_init: zone has no CPUs");
     let mut inner = zone.write();
+    assert!(inner.cpu_num() > 0, "vimsic_init: zone has no CPUs");
+    let cpu_ids: Vec<_> = (0..inner.cpu_num())
+        .map(|guest| inner.guest_to_phys_cpu(guest).expect("unmapped zone CPU"))
+        .collect();
 
     // 1. Insert regions to zone.gpm, this is used by cpu core (for example, send ipi through vimsic).
-    cpu_ids.iter().for_each(|cpu_id| {
-        let vcpu_id = cpu_id - first_cpu;
+    for (vcpu_id, &cpu_id) in cpu_ids.iter().enumerate() {
         let imsic_hpa = imsic_base + PAGE_SIZE * ((1 + guest_num) * cpu_id + IMSIC_GUEST_INDEX);
         // For VM, it couldn't see VS-files. Guest uses contiguous indices from 0.
         let imsic_gpa = imsic_base + PAGE_SIZE * vcpu_id;
@@ -126,19 +122,12 @@ pub fn vimsic_init(zone: &Zone, imsic_base: usize, guest_num: usize) -> Frame {
             size,
             MemFlags::READ | MemFlags::WRITE,
         ));
-    });
+    }
     drop(inner);
 
     // 2. Construct MSI PT, this is used by devices that send MSI.
     let mut msi_frame = Frame::new_zero().expect("MSI page table frame allocation");
-    msi_pt_fill(
-        &mut msi_frame,
-        zone.id(),
-        &cpu_ids,
-        first_cpu,
-        imsic_base,
-        guest_num,
-    );
+    msi_pt_fill(&mut msi_frame, zone.id(), &cpu_ids, imsic_base, guest_num);
     info!(
         "Zone {} MSI page table at HPA {:#x} ({} valid PTEs, basic translation)",
         zone.id(),
@@ -150,4 +139,31 @@ pub fn vimsic_init(zone: &Zone, imsic_base: usize, guest_num: usize) -> Frame {
 
 pub fn imsic_vs_file_addr(hart_id: usize) -> usize {
     IMSIC_S_BASE + PAGE_SIZE * ((1 + IMSIC_GUEST_NUM) * hart_id + IMSIC_GUEST_INDEX)
+}
+
+#[cfg(test)]
+#[test_case]
+fn test_sparse_hart_imsic_mapping() {
+    let zone = Zone::new(1, &[0; crate::config::CONFIG_NAME_MAXLEN]);
+    let cpus = [1, 3];
+    {
+        let mut inner = zone.write();
+        for (guest, &phys) in cpus.iter().enumerate() {
+            inner.map_cpu(guest, phys);
+            inner.cpu_set_mut().set_bit(phys);
+        }
+        inner.set_cpu_num(cpus.len());
+    }
+    let table = vimsic_init(&zone, IMSIC_S_BASE, IMSIC_GUEST_NUM);
+    let inner = zone.read();
+    for (guest, phys) in cpus.into_iter().enumerate() {
+        let gpa = IMSIC_S_BASE + guest * PAGE_SIZE;
+        let (hpa, _, _) = unsafe { inner.gpm().page_table_query(gpa) }.unwrap();
+        assert_eq!(hpa, imsic_vs_file_addr(phys));
+        let off = guest * MSI_PTE_BYTES;
+        assert_eq!(
+            &table.as_slice()[off..off + MSI_PTE_BYTES],
+            &msi_pte_encode_basic(hpa)
+        );
+    }
 }
