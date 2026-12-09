@@ -31,8 +31,6 @@
 #define RPMSG_MASTER_ADDR (40)
 #define RPMSG_REMOTE_ADDR (30)
 
-static int g_efd = 0, g_local_endpt = 0;
-
 static int rpmsg_create_eptdev(char *eptdev_name, int local_port,
                                int remote_port) {
     int fd, ret;
@@ -53,25 +51,9 @@ static int rpmsg_create_eptdev(char *eptdev_name, int local_port,
         fprintf(stderr, "%s: ctrl_fd ioctl: %s\n", __func__, strerror(errno));
     }
 
-    // close(fd);
+    close(fd);
 
     return ret;
-}
-
-static int rpmsg_open_eptdev(char *eptdev_name, int flags) {
-    (void)eptdev_name;
-    int efd;
-
-    efd = open("/dev/rpmsg0", O_RDWR | flags);
-    if (efd < 0) {
-        fprintf(stderr, "failed to open eptdev /dev/rpmsg0\n");
-        return -errno;
-    }
-
-    g_efd = efd;
-    g_local_endpt = RPMSG_MASTER_ADDR;
-
-    return 0;
 }
 
 int send_msg(int fd, char *msg, int len) {
@@ -107,11 +89,10 @@ static int rpmsg_destroy_eptdev(int fd) {
     ret = ioctl(fd, RPMSG_DESTROY_EPT_IOCTL, NULL);
     if (ret) {
         fprintf(stderr, "%s: could not destroy endpt %d\n", __func__, fd);
-        return ret;
     }
 
     close(fd);
-    return 0;
+    return ret;
 }
 int main() {
     int ret, packet_len;
@@ -128,31 +109,32 @@ int main() {
         return ret;
     }
     printf("rpmsg_crtl open success\n");
-    ret = rpmsg_open_eptdev("rpmsg-remote-m7", 0);
+    int efd = open("/dev/rpmsg0", O_RDWR);
+    if (efd < 0) {
+        perror("open /dev/rpmsg0");
+        return EXIT_FAILURE;
+    }
     printf("rpmsg_optdev open success\n");
     memset(packet_buf, 0, sizeof(packet_buf));
     sprintf(packet_buf, "hello, I am a53!");
     packet_len = strlen(packet_buf);
     printf("Sending message: %s\n", packet_buf);
-    ret = send_msg(g_efd, (char *)packet_buf, packet_len);
+    ret = send_msg(efd, (char *)packet_buf, packet_len);
     if (ret < 0) {
         printf("send_msg failed, ret = %d\n", ret);
         goto out;
     }
 
     memset(packet_buf, 0, sizeof(packet_buf));
-    ret = recv_msg(g_efd, 256, (char *)packet_buf, &packet_len);
-    printf("Receiving message: %s\n", packet_buf);
+    ret = recv_msg(efd, 256, (char *)packet_buf, &packet_len);
     if (ret < 0) {
         printf("recv_msg failed, ret = %d\n", ret);
         goto out;
     }
-    return 0;
+    printf("Receiving message: %s\n", packet_buf);
 
 out:
-    ret = rpmsg_destroy_eptdev(g_efd);
-    if (ret < 0)
-        perror("Can't delete the endpoint device\n");
-
-    return ret;
+    if (rpmsg_destroy_eptdev(efd) < 0)
+        return EXIT_FAILURE;
+    return ret < 0 ? EXIT_FAILURE : EXIT_SUCCESS;
 }
