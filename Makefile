@@ -230,7 +230,10 @@ cp: $(hvisor_bin)
 	mkdir -p $(TFTP_DIR)
 	cp $(hvisor_bin) $(TFTP_DIR)/
 
+ifneq ($(filter aarch64/qemu-gicv2 aarch64/qemu-gicv3,$(ARCH)/$(BOARD)),)
 test-pre: download-test-img
+endif
+test-pre:
 	chmod +x platform/$(ARCH)/$(BOARD)/test/runner.sh
 	@echo "added execute permission to test runner.sh for board $(BOARD)"
 
