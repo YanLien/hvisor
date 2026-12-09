@@ -2,16 +2,7 @@
 
 set -e
 
-# first find hvisor src dir by searching for README.md
-# find in current dir and parent dir
-HVISOR_SRC_DIR=.
-while [ ! -f "$HVISOR_SRC_DIR/README.md" ]; do
-  if [ "$HVISOR_SRC_DIR" = "/" ]; then
-    echo "Error: Could not find hvisor source directory."
-    exit 1
-  fi
-  HVISOR_SRC_DIR="$HVISOR_SRC_DIR/.."
-done
+HVISOR_SRC_DIR=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd)
 
 INPUT_FILE="$HVISOR_SRC_DIR/flash.img"
 
