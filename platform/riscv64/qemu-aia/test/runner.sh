@@ -3,7 +3,7 @@
 set -e
 
 PWD=$(pwd)
-THIS=$(basename $0)
+THIS=${0##*/}
 CARGO_BUILD_INPUT_ARG0=$1
 
 ARCH=${ARCH}
@@ -27,11 +27,11 @@ info "Running cargo test with env: ARCH=$ARCH, BOARD=$BOARD"
 
 info "Building hvisor with $CARGO_BUILD_INPUT_ARG0"
 info "PWD=$PWD, running cargo test"
-$OBJCOPY $HVISOR_ELF --strip-all -O binary $HVISOR_BIN
+"$OBJCOPY" "$HVISOR_ELF" --strip-all -O binary "$HVISOR_BIN"
 
 qemu-system-riscv64 \
     -machine virt,aia=aplic-imsic,aia-guests=1,iommu-sys=on \
     -bios default -cpu rva23s64 -smp 4 -m 4G -nographic \
-    -kernel $HVISOR_BIN
+    -kernel "$HVISOR_BIN"
 
 exit 0
