@@ -19,13 +19,15 @@ import serial
 
 
 MARKER_ID_LEN = 4
-HV_M_MARKER_RE = re.compile(
-    rf"__HV_M_(?P<run_id>[a-f0-9]{{{MARKER_ID_LEN}}}):(?P<rc>\d+)"
-)
 
 
 def new_marker_id() -> str:
     return uuid.uuid4().hex[:MARKER_ID_LEN]
+
+
+def _status_marker_pattern(run_id: str) -> re.Pattern[str]:
+    # The terminal can deliver a multi-digit exit status across several reads.
+    return re.compile(rf"__HV_M_{re.escape(run_id)}:(?P<rc>[0-9]+)[\r\n]")
 
 
 class TerminalTimeoutError(TimeoutError):
@@ -355,20 +357,12 @@ class Terminal:
 
         deadline = time.monotonic() + timeout
         next_wake = time.monotonic() + wake_interval if wake_interval else None
-        marker_needle = rf"__HV_M_{run_id}:\d+"
+        marker_pattern = _status_marker_pattern(run_id)
         while time.monotonic() < deadline:
             chunk = self._collector.tail_since(offset)
-            if re.search(marker_needle, chunk):
-                matches = [
-                    m
-                    for m in HV_M_MARKER_RE.finditer(chunk)
-                    if m.group("run_id") == run_id
-                ]
-                if matches:
-                    match = matches[-1]
-                    rc = int(match.group("rc"))
-                    output = chunk[: match.start()]
-                    return rc, output
+            match = marker_pattern.search(chunk)
+            if match:
+                return int(match.group("rc")), chunk[: match.start()]
             if next_wake is not None and time.monotonic() >= next_wake:
                 self.send("")
                 next_wake = time.monotonic() + wake_interval
@@ -519,28 +513,17 @@ class Terminal:
         self.send(wrapped)
 
         deadline = time.monotonic() + max_duration
-        marker_pattern = re.compile(re.escape(marker) + r":(\d+)")
-        rc = -1
-        marker_seen_at = 0.0
+        marker_pattern = _status_marker_pattern(run_id)
+        marker_seen_at = None
 
         while time.monotonic() < deadline:
             buf = self._collector.tail_since(offset)
-            matches = list(marker_pattern.finditer(buf))
-            if matches:
-                last = matches[-1]
-                rc = int(last.group(1))
-                if marker_seen_at <= 0.0:
+            match = marker_pattern.search(buf)
+            if match:
+                if marker_seen_at is None:
                     marker_seen_at = time.monotonic()
-            elif marker_seen_at <= 0.0:
-                time.sleep(poll_interval)
-                continue
-
-            if (
-                marker_seen_at > 0.0
-                and (time.monotonic() - marker_seen_at) >= quiet_seconds
-            ):
-                cleaned = self._strip_hv_m_marker(buf, marker)
-                return cleaned, rc
+                if time.monotonic() - marker_seen_at >= quiet_seconds:
+                    return buf[: match.start()], int(match.group("rc"))
 
             time.sleep(poll_interval)
 
@@ -588,11 +571,3 @@ class Terminal:
         if idx < 0:
             return output
         return output[:idx]
-
-    @staticmethod
-    def _strip_hv_m_marker(output: str, marker: str) -> str:
-        pattern = re.compile(re.escape(marker) + r":\d+")
-        matches = list(pattern.finditer(output))
-        if not matches:
-            return output
-        return output[: matches[-1].start()]
