@@ -37,6 +37,7 @@ int main(int argc, char *argv[]) {
     int fd, is_send = 0, ret;
     void *tb_virt;
     unsigned long long offset;
+    size_t section_size;
 
     if (argc != 2) {
         printf("Usage: ivc_demo send|receive\n");
@@ -57,16 +58,30 @@ int main(int argc, char *argv[]) {
     pfd.fd = fd;
     pfd.events = POLLIN;
     tb_virt = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    offset = 0x1000;
+    if (tb_virt == MAP_FAILED) {
+        perror("mmap control table");
+        return EXIT_FAILURE;
+    }
 
-    ivc_cttable_t *tb = (ivc_cttable_t *)tb_virt;
+    ivc_cttable_t *tb = tb_virt;
+    section_size = tb->out_sec_size;
+    offset = 0x1000ULL + tb->rw_sec_size;
     printf("ivc_id: %d, max_peers: %d\n", tb->ivc_id, tb->max_peers);
 
+    out = mmap(NULL, section_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
+               is_send ? offset : offset + section_size);
+    if (out == MAP_FAILED) {
+        perror("mmap output section");
+        return EXIT_FAILURE;
+    }
+    in = mmap(NULL, section_size, PROT_READ, MAP_SHARED, fd,
+              is_send ? offset + section_size : offset);
+    if (in == MAP_FAILED) {
+        perror("mmap input section");
+        return EXIT_FAILURE;
+    }
+
     if (is_send) {
-        out = mmap(NULL, tb->out_sec_size, PROT_READ | PROT_WRITE, MAP_SHARED,
-                   fd, offset);
-        offset += tb->out_sec_size;
-        in = mmap(NULL, tb->out_sec_size, PROT_READ, MAP_SHARED, fd, offset);
         char *msg = "hello zone1! I'm zone0.";
         strcpy((char *)out, msg);
         tb->ipi_invoke = 1;
@@ -77,10 +92,6 @@ int main(int argc, char *argv[]) {
         else
             printf("ivc_demo: zone0 poll failed, ret is %d\n", ret);
     } else {
-        in = mmap(NULL, tb->out_sec_size, PROT_READ, MAP_SHARED, fd, offset);
-        offset += tb->out_sec_size;
-        out = mmap(NULL, tb->out_sec_size, PROT_READ | PROT_WRITE, MAP_SHARED,
-                   fd, offset);
         ret = poll(&pfd, 1, -1);
         if (pfd.revents & POLLIN)
             printf("ivc_demo: zone1 received: %s\n", in);
@@ -92,8 +103,8 @@ int main(int argc, char *argv[]) {
     }
 
     close(fd);
-    munmap((void *)in, tb->out_sec_size);
-    munmap((void *)out, tb->rw_sec_size);
+    munmap((void *)in, section_size);
+    munmap((void *)out, section_size);
     munmap(tb_virt, 0x1000);
     return 0;
 }
