@@ -95,15 +95,13 @@ umount_rootfs() {
     # Setup environment
     prepare_sources
     mount_rootfs
-    trap umount_rootfs EXIT TERM
+    trap umount_rootfs EXIT
+    trap 'exit 143' TERM
     
     # Build process
-    if ! build_hvisor_tool; then
-        echo "ERROR: Build failed" >&2
-        exit 1
-    fi
+    build_hvisor_tool
     
     # Deployment
     deploy_artifacts
 
-) || exit 1
+)

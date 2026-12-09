@@ -84,17 +84,15 @@ umount_rootfs() {
     cd "${WORKSPACE_ROOT}/platform/riscv64/qemu-plic/image/virtdisk"
     
     # Setup environment
-    mount_rootfs
     prepare_sources
-    trap umount_rootfs EXIT TERM
+    mount_rootfs
+    trap umount_rootfs EXIT
+    trap 'exit 143' TERM
     
     # Build process
-    if ! build_hvisor_tool; then
-        echo "ERROR: Build failed" >&2
-        exit 1
-    fi
+    build_hvisor_tool
     
     # Deployment
     deploy_artifacts
 
-) || exit 1
+)
