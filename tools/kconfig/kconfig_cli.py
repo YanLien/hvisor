@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import re
@@ -33,6 +34,22 @@ def arch_from_kconf(kconf) -> str | None:
     return None
 
 
+def board_config_header(arch: str, board: str, kconf) -> str:
+    derived = arch_from_kconf(kconf)
+    if derived is None:
+        raise ValueError(
+            "Kconfig: no architecture selected; enable exactly one of "
+            "ARCH_AARCH64 / ARCH_RISCV64 / ARCH_LOONGARCH64 / ARCH_X86_64 in defconfig."
+        )
+    if derived != arch:
+        raise ValueError(
+            f"Kconfig architecture ({derived}) does not match "
+            f"platform path arch ({arch}) for board {board!r}. "
+            "Fix kconfig/defconfig or pick the correct ARCH/BOARD."
+        )
+    return f"# ARCH={arch}\n# BOARD={board}\n# BID={arch}/{board}\n\n"
+
+
 def write_root_dot_config(root: Path, arch: str, board: str, kconf) -> bool:
     """Write repo-root .config: comment metadata (Kconfig-safe) then kconfiglib body.
 
@@ -42,21 +59,10 @@ def write_root_dot_config(root: Path, arch: str, board: str, kconf) -> bool:
     umask-derived default mode for a new file). Returns True if .config changed.
     """
     cfg = root / ".config"
-    derived = arch_from_kconf(kconf)
-    if derived is None:
-        raise SystemExit(
-            "Kconfig: no architecture selected; enable exactly one of "
-            "ARCH_AARCH64 / ARCH_RISCV64 / ARCH_LOONGARCH64 / ARCH_X86_64 in defconfig."
-        )
-    if derived != arch:
-        raise SystemExit(
-            f"Kconfig architecture ({derived}) does not match "
-            f"platform path arch ({arch}) for board {board!r}. "
-            "Fix kconfig/defconfig or pick the correct ARCH/BOARD."
-        )
-    arch_out = derived
-    bid = f"{arch_out}/{board}"
-    meta = f"# ARCH={arch_out}\n# BOARD={board}\n# BID={bid}\n\n"
+    try:
+        meta = board_config_header(arch, board, kconf)
+    except ValueError as e:
+        raise SystemExit(str(e)) from e
 
     fd, tmp_name = tempfile.mkstemp(prefix=".config.", suffix=".tmp", dir=str(root))
     os.close(fd)
@@ -128,7 +134,7 @@ def cmd_menuconfig() -> None:
     root = _repo_root()
     os.chdir(root)
     try:
-        from kconfiglib import Kconfig
+        from kconfiglib import Kconfig, standard_config_filename
     except ImportError as e:
         print(f"error: kconfiglib is not installed: {e}", file=sys.stderr)
         print(
@@ -149,15 +155,36 @@ def cmd_menuconfig() -> None:
             file=sys.stderr,
         )
         sys.exit(1)
-    kconf = Kconfig(str(root / "kconfig" / "Kconfig"))
     cfg = root / ".config"
     defcfg = root / "platform" / arch / board / "kconfig" / "defconfig"
+    if not defcfg.is_file():
+        raise SystemExit(f"error: missing {defcfg}")
+
+    initial = defcfg
     if cfg.is_file():
-        kconf.load_config(str(cfg))
-    elif defcfg.is_file():
-        kconf.load_config(str(defcfg))
-    kc_menu.menuconfig(kconf)
-    write_root_dot_config(root, arch, board, kconf)
+        metadata = dict(
+            re.findall(r"^(?:# )?(ARCH|BOARD)=(.*)$", cfg.read_text(), re.M)
+        )
+        if metadata.get("ARCH", arch) == arch and metadata.get("BOARD", board) == board:
+            initial = cfg
+
+    class BoardMenuConfig(Kconfig):
+        # The TUI loads its default file on entry and calls write_config on save.
+        def load_config(self, filename=None, *args, **kwargs):
+            if filename is None and Path(standard_config_filename()).resolve() == cfg:
+                filename = str(initial)
+            return super().load_config(filename, *args, **kwargs)
+
+        def write_config(self, filename=None, header=None, *args, **kwargs):
+            target = filename or standard_config_filename()
+            if Path(target).resolve() == cfg:
+                try:
+                    header = board_config_header(arch, board, self)
+                except ValueError as e:
+                    raise OSError(errno.EINVAL, str(e), target) from e
+            return super().write_config(filename, header, *args, **kwargs)
+
+    kc_menu.menuconfig(BoardMenuConfig(str(root / "kconfig" / "Kconfig")))
 
 
 def cmd_vscode_cfgs(cfg_path: Path, map_path: Path) -> None:
