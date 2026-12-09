@@ -290,7 +290,7 @@ impl IommuHw {
         }
     }
 
-    fn try_set_ddtp(&mut self, ddt_addr: usize, mode: IommuDdtMode) -> bool {
+    fn try_set_ddtp(&self, ddt_addr: usize, mode: IommuDdtMode) -> bool {
         while self.ddtp.is_set(IOMMU_DDTP::BUSY) {}
         self.ddtp.write(
             IOMMU_DDTP::PPN.val((ddt_addr as u64) >> 12) + IOMMU_DDTP::MODE.val(mode as u64),
@@ -300,7 +300,7 @@ impl IommuHw {
         self.ddtp.read(IOMMU_DDTP::MODE) == mode as u64
     }
 
-    fn set_ddtp(&mut self, ddt_addr: usize, requested_mode: IommuDdtMode) -> IommuDdtMode {
+    fn set_ddtp(&self, ddt_addr: usize, requested_mode: IommuDdtMode) -> IommuDdtMode {
         let candidates: &[IommuDdtMode] = match requested_mode {
             IommuDdtMode::Off => &[],
             IommuDdtMode::Bare => &[IommuDdtMode::Bare],
@@ -353,7 +353,7 @@ impl IommuHw {
     }
 
     fn rv_iommu_init(
-        &mut self,
+        &self,
         ddt_addr: usize,
         ddt_mode: IommuDdtMode,
         cq_addr: usize,
@@ -415,7 +415,7 @@ impl IommuHw {
         (self.cqt.get() & CQ_MASK) == (self.cqh.get().wrapping_sub(1) & CQ_MASK)
     }
 
-    fn advance_cqt(&mut self) {
+    fn advance_cqt(&self) {
         self.cqt.set(self.cqt.get().wrapping_add(1) & CQ_MASK);
     }
 }
@@ -569,8 +569,9 @@ impl Iommu {
         }
     }
 
-    fn iommu(&self) -> &mut IommuHw {
-        unsafe { &mut *(self.base as *mut _) }
+    fn iommu(&self) -> &IommuHw {
+        // The register wrappers provide volatile MMIO access through shared references.
+        unsafe { &*(self.base as *const IommuHw) }
     }
 
     fn ddt_root_paddr(&self) -> usize {
