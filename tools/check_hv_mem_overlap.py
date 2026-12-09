@@ -60,52 +60,55 @@ def strip_rust_comments(text: str) -> str:
     return text
 
 
+def parse_region_number(value: str) -> int:
+    # Boards use integer literals and, on ur-dp1000, a size minus a reservation.
+    literal = r"(?:0x[0-9a-fA-F_]+|[0-9][0-9_]*)"
+    if not re.fullmatch(rf"{literal}(?:\s*-\s*{literal})?", value):
+        raise ValueError(f"unsupported region address or size: {value!r}")
+    first, *rest = value.split("-")
+    return int(first.strip(), 0) - sum(int(part.strip(), 0) for part in rest)
+
+
 def parse_root_zone_memory_regions(board_rs_path: str) -> list:
-    """Parse ROOT_ZONE_MEMORY_REGIONS from board.rs.
-
-    Returns list of (mem_type, physical_start, size) tuples.
-    """
+    """Read inline and named entries from slice and fixed-size board tables."""
     with open(board_rs_path) as f:
-        content = f.read()
+        content = strip_rust_comments(f.read())
 
-    # Strip comments before parsing
-    content = strip_rust_comments(content)
-
-    # Find the ROOT_ZONE_MEMORY_REGIONS array
-    match = re.search(
-        r"pub\s+const\s+ROOT_ZONE_MEMORY_REGIONS\s*:\s*&\[HvConfigMemoryRegion\]\s*=\s*&\[(.*?)\];",
+    table = re.search(
+        r"\bconst\s+ROOT_ZONE_MEMORY_REGIONS\s*:[^=]+?=\s*&?\[(.*?)\];",
         content,
         re.DOTALL,
     )
-    if not match:
-        print(
-            f"WARN: ROOT_ZONE_MEMORY_REGIONS not found in {board_rs_path}, skipping check",
-            file=sys.stderr,
+    if not table:
+        raise ValueError("missing ROOT_ZONE_MEMORY_REGIONS table")
+
+    record = r"HvConfigMemoryRegion\s*\{([^{}]*)\}"
+    constants = dict(
+        re.findall(
+            rf"\bconst\s+(\w+)\s*:\s*HvConfigMemoryRegion\s*=\s*{record}",
+            content,
         )
-        return []
-
-    regions_str = match.group(1)
-
+    )
     regions = []
-    # Match each HvConfigMemoryRegion block
-    for block_match in re.finditer(
-        r"HvConfigMemoryRegion\s*\{(.*?)\}", regions_str, re.DOTALL
-    ):
-        block = block_match.group(1)
-
-        mem_type_m = re.search(r"mem_type\s*:\s*(MEM_TYPE_\w+)", block)
-        pstart_m = re.search(r"physical_start\s*:\s*(0x[0-9a-fA-F]+)", block)
-        size_m = re.search(r"size\s*:\s*(0x[0-9a-fA-F]+)", block)
-
-        if mem_type_m and pstart_m and size_m:
-            regions.append(
-                (
-                    mem_type_m.group(1),
-                    int(pstart_m.group(1), 16),
-                    int(size_m.group(1), 16),
-                )
+    entries = table.group(1).strip()
+    while entries:
+        entry = re.match(rf"(?:{record}|(\w+))\s*(?:,|$)", entries)
+        if not entry:
+            raise ValueError(f"invalid region entry: {entries[:80]!r}")
+        block = entry.group(1)
+        if block is None:
+            block = constants.get(entry.group(2))
+            if block is None:
+                raise ValueError(f"unknown region constant: {entry.group(2)}")
+        fields = dict(re.findall(r"(\w+)\s*:\s*([^,]+)", block))
+        regions.append(
+            (
+                fields["mem_type"].strip(),
+                parse_region_number(fields["physical_start"].strip()),
+                parse_region_number(fields["size"].strip()),
             )
-
+        )
+        entries = entries[entry.end() :].strip()
     return regions
 
 
@@ -155,7 +158,13 @@ def main() -> int:
         return 0
 
     # Parse root zone memory regions
-    regions = parse_root_zone_memory_regions(board_rs_path)
+    try:
+        regions = parse_root_zone_memory_regions(board_rs_path)
+    except (ValueError, KeyError) as err:
+        print(
+            f"Cannot read memory regions from {board_rs_path}: {err}", file=sys.stderr
+        )
+        return 1
     if not regions:
         return 0
 
