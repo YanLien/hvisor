@@ -711,7 +711,7 @@ def board_zone_list_shows_running(
     term: Terminal,
     zone_name: str = "linux2",
 ) -> None:
-    # hvisor-tool returns zone count (non-zero) from zone list; validate output instead.
+    # Older hvisor-tool versions return nonzero for a nonempty zone list.
     _, out = board_run(term, "./hvisor zone list", timeout=15.0)
     if zone_name not in out or "running" not in out:
         raise TerminalCommandError(

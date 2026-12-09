@@ -69,7 +69,7 @@ def terminate_managed_process(cfg: dict[str, Any]) -> None:
 
 
 def zone_list_shows_running(output: str, zone_name: str = "linux2") -> None:
-    """hvisor-tool zone list returns zone count as exit code; validate output instead."""
+    """Validate the requested zone in the output, including with older hvisor-tool versions."""
     for line in output.splitlines():
         columns = [column.strip() for column in line.strip().strip("|").split("|")]
         if len(columns) == 4 and columns[2] == zone_name and columns[3] == "running":

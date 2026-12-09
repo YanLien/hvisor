@@ -1147,7 +1147,7 @@ static int zone_list(int argc, char *argv[]) {
     }
     free(zones);
     close(fd);
-    return ret;
+    return ret < 0 ? -1 : 0;
 }
 
 int main(int argc, char *argv[]) {
