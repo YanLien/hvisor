@@ -58,7 +58,7 @@ def terminate_managed_process(cfg: dict[str, Any]) -> None:
     try:
         os.killpg(proc.pid, signal.SIGTERM)
     except ProcessLookupError:
-        return
+        pass
     try:
         proc.wait(timeout=5.0)
     except subprocess.TimeoutExpired:
@@ -66,6 +66,7 @@ def terminate_managed_process(cfg: dict[str, Any]) -> None:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+        proc.wait()
 
 
 def zone_list_shows_running(output: str, zone_name: str = "linux2") -> None:
