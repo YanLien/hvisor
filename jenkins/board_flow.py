@@ -8,7 +8,6 @@ import re
 import shlex
 import subprocess
 import time
-import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -115,39 +114,12 @@ def board_run(
     *,
     timeout: float = 30.0,
 ) -> tuple[int, str]:
-    """Run a short shell command; completion is detected via wait_pattern on a marker."""
+    """Run a short shell command on the board console."""
     if len(command) > MAX_BOARD_CMD_LEN:
         raise ValueError(
             f"board command too long ({len(command)} > {MAX_BOARD_CMD_LEN}): {command!r}"
         )
-    run_id = uuid.uuid4().hex[:4]
-    marker_needle = rf"__HV_M_{run_id}:\d+"
-    offset = term.offset()
-    term.send(f"{command}; echo __HV_M_{run_id}:$?")
-
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            break
-        if term.wait_pattern(
-            marker_needle, timeout=min(0.2, remaining), from_offset=offset
-        ):
-            chunk = term.tail_since(offset)
-            matches = [
-                m
-                for m in BOARD_CMD_MARKER_RE.finditer(chunk)
-                if m.group("run_id") == run_id
-            ]
-            if matches:
-                match = matches[-1]
-                rc = int(match.group("rc"))
-                return rc, chunk[: match.start()]
-
-    raise TerminalTimeoutError(
-        f"timed out waiting for board command marker __HV_M_{run_id}",
-        partial_output=term.tail_since(offset),
-    )
+    return term.run("board", command, timeout=timeout)
 
 
 def board_run_check(
