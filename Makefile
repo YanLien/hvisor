@@ -301,7 +301,7 @@ perf-prepare-img: test-pre ensure_config gen_cargo_config
 		exit 1; \
 	 fi
 	./platform/$(ARCH)/$(BOARD)/test/perftest/trootfs_deploy.sh
-	@echo "READY_IMG=$(PWD)/platform/$(ARCH)/$(BOARD)/image/virtdisk/rootfs1.ext4"
+	@echo "READY_IMG=$(CURDIR)/$(image_dir)/virtdisk/rootfs1.ext4"
 
 # Run a single perf benchmark (assumes perf image is already prepared).
 # Before test start, rebuild hvisor-tool and deploy artifacts into rootfs.
