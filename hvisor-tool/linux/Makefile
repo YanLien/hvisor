@@ -108,6 +108,16 @@ $(TOOL_DIR)/ivc_demo: $(ivc_demo_object)
 $(TOOL_DIR)/rpmsg_demo: $(rpmsg_demo_object)
 	$(CC) -o $@ $^ $(CFLAGS) $(include_dirs) $(LDFLAGS) $(LIBS)
 
+# Make does not track compiler or flag changes in file prerequisites.
+# Refresh the stamp only when the effective userspace build command changes.
+export TOOL_BUILD_FLAGS := $(ARCH) $(LIBC) $(CC) $(CPPFLAGS) $(CFLAGS) $(include_dirs) $(LDFLAGS) $(LIBS)
+.PHONY: FORCE
+.tool-build-config: FORCE
+	@printf '%s\n' "$$TOOL_BUILD_FLAGS" > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
+
+$(objects): .tool-build-config
+
 $(objects): %.o: %.c
 	$(CC) $(CFLAGS) $(include_dirs) $(LIBS) -c -o $@ $<
 
@@ -120,7 +130,7 @@ driver: check-kdir
 	$(MAKE) -C driver all VIRTIO_SCMI=$(VIRTIO_SCMI)
 
 clean:
-	@rm -f $(objects) $(objects:.o=.d) \
+	@rm -f .tool-build-config .tool-build-config.tmp $(objects) $(objects:.o=.d) \
 		$(TOOL_DIR)/hvisor $(TOOL_DIR)/ivc_demo $(TOOL_DIR)/rpmsg_demo
 	@$(MAKE) -C driver clean KDIR=$(KDIR) 2>/dev/null || true
 

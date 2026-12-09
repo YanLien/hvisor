@@ -49,7 +49,7 @@ endif
 
 check-config-change:
 	@mkdir -p $(OUTPUT_DIR)
-	@if [ -f "$(BUILD_CONFIG_FILE)" ] && [ "$$(cat $(BUILD_CONFIG_FILE))" != "$(BUILD_VARS_STRING)" ]; then \
+	@if [ -n "$(KDIR)" ] && [ -f "$(BUILD_CONFIG_FILE)" ] && [ "$$(cat $(BUILD_CONFIG_FILE))" != "$(BUILD_VARS_STRING)" ]; then \
 		echo "Build options changed. Forcing 'clean'."; \
 		$(MAKE) clean; \
 	fi

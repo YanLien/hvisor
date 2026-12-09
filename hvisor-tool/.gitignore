@@ -28,3 +28,4 @@ __loongarch*
 compile_commands.json
 output/
 script.py
+/linux/.tool-build-config
