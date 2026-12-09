@@ -102,10 +102,9 @@ def shell_pattern(cfg: dict[str, Any]) -> str:
 def board_wait_shell(
     term: Terminal, cfg: dict[str, Any], timeout: float = 30.0
 ) -> None:
-    # Send Enter so the shell prints a fresh prompt in new collector output.
-    # wait_pattern only searches from the current offset onward.
+    offset = term.offset()
     term.send("")
-    if not term.wait_pattern(shell_pattern(cfg), timeout=timeout):
+    if not term.wait_pattern(shell_pattern(cfg), timeout=timeout, from_offset=offset):
         raise TerminalTimeoutError("timed out waiting for shell prompt")
 
 
@@ -244,6 +243,7 @@ def board_wait_uboot_prompt(
     pattern: str,
     timeout: float,
     *,
+    from_offset: int,
     autoboot_window: float = 0.0,
 ) -> None:
     if autoboot_window > 0:
@@ -252,22 +252,24 @@ def board_wait_uboot_prompt(
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
-            if term.wait_pattern(pattern, timeout=min(0.2, remaining)):
+            if term.wait_pattern(
+                pattern, timeout=min(0.2, remaining), from_offset=from_offset
+            ):
                 return
             term.send(" ")
-    else:
+    elif not re.search(pattern, term.tail_since(from_offset)):
         term.send("")
-        term.send("")
-    if not term.wait_pattern(pattern, timeout=timeout):
+    if not term.wait_pattern(pattern, timeout=timeout, from_offset=from_offset):
         raise TerminalTimeoutError(
             f"timed out waiting for U-Boot prompt (pattern={pattern!r})"
         )
 
 
-def send_board_uboot_commands(cfg: dict[str, Any], term: Terminal) -> None:
+def send_board_uboot_commands(cfg: dict[str, Any], term: Terminal, offset: int) -> int:
+    """Return the log offset from which to look for the Zone0 prompt."""
     cmds = uboot_commands(cfg)
     if not cmds:
-        return
+        return offset
     uboot_ready = str(cfg.get("uboot_ready_pattern", "")).strip() or r"=>"
     initial_timeout = float(cfg.get("uboot_prompt_timeout", 60.0))
     step_timeout = float(cfg.get("uboot_step_timeout", 0.0))
@@ -278,19 +280,27 @@ def send_board_uboot_commands(cfg: dict[str, Any], term: Terminal) -> None:
         term,
         uboot_ready,
         timeout=initial_timeout,
+        from_offset=offset,
         autoboot_window=autoboot_window,
     )
-    for index, cmd in enumerate(cmds):
+    for cmd in cmds[:-1]:
+        offset = term.offset()
         term.send(cmd)
-        if index < len(cmds) - 1:
-            board_wait_uboot_prompt(term, uboot_ready, timeout=step_timeout)
+        if not term.wait_pattern(uboot_ready, timeout=step_timeout, from_offset=offset):
+            raise TerminalTimeoutError(f"timed out waiting for U-Boot after {cmd!r}")
+    offset = term.offset()
+    term.send(cmds[-1])
+    return offset
 
 
 def boot_board_zone0(cfg: dict[str, Any], term: Terminal) -> None:
+    offset = term.offset()
     board_power_cycle(cfg)
-    send_board_uboot_commands(cfg, term)
+    offset = send_board_uboot_commands(cfg, term, offset)
     timeout = float(cfg.get("zone0_shell_timeout", 180.0))
-    if not term.wait_pattern(zone0_ready_pattern(cfg), timeout=timeout):
+    if not term.wait_pattern(
+        zone0_ready_pattern(cfg), timeout=timeout, from_offset=offset
+    ):
         raise TerminalTimeoutError("timed out waiting for zone0 shell prompt")
 
 
