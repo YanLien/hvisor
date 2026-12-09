@@ -23,6 +23,7 @@ from board_flow import (
     get_board_terminal,
     logs_dir,
     release_logs_ownership,
+    zone_list_shows_running,
 )
 from ci_config import get_bid_entry, load_ci, parse_bid
 from terminal import Terminal, TerminalCommandError, TerminalTimeoutError
@@ -66,17 +67,6 @@ def terminate_managed_process(cfg: dict[str, Any]) -> None:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-
-
-def zone_list_shows_running(output: str, zone_name: str = "linux2") -> None:
-    """hvisor-tool zone list returns zone count as exit code; validate output instead."""
-    for line in output.splitlines():
-        columns = [column.strip() for column in line.strip().strip("|").split("|")]
-        if len(columns) == 4 and columns[2] == zone_name and columns[3] == "running":
-            return
-    raise TerminalCommandError(
-        f"zone list missing running {zone_name!r}:\n{output.strip()}"
-    )
 
 
 def run_and_print_quiet(

@@ -707,16 +707,24 @@ def parse_boot_script_lines(content: str) -> list[str]:
     return lines
 
 
+def zone_list_shows_running(output: str, zone_name: str = "linux2") -> None:
+    """hvisor-tool zone list returns zone count as exit code; validate output instead."""
+    for line in output.splitlines():
+        columns = [column.strip() for column in line.strip().strip("|").split("|")]
+        if len(columns) == 4 and columns[2] == zone_name and columns[3] == "running":
+            return
+    raise TerminalCommandError(
+        f"zone list missing running {zone_name!r}:\n{output.strip()}"
+    )
+
+
 def board_zone_list_shows_running(
     term: Terminal,
     zone_name: str = "linux2",
 ) -> None:
     # hvisor-tool returns zone count (non-zero) from zone list; validate output instead.
     _, out = board_run(term, "./hvisor zone list", timeout=15.0)
-    if zone_name not in out or "running" not in out:
-        raise TerminalCommandError(
-            f"zone list missing running {zone_name!r}:\n{out.strip()}"
-        )
+    zone_list_shows_running(out, zone_name)
 
 
 def boot_line_command(work_dir: str, line: str) -> str:
