@@ -1153,6 +1153,9 @@ static int zone_list(int argc, char *argv[]) {
 int main(int argc, char *argv[]) {
     int err = 0;
 
+    if (argc == 2 && strcmp(argv[1], "--help") == 0)
+        help(0);
+
     multithread_log_init();
     initialize_log();
     atexit(multithread_log_exit);
