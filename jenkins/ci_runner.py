@@ -557,7 +557,7 @@ def load_runtime_config(args: argparse.Namespace) -> dict[str, Any]:
         "zone1_work_dir": str(deploy.get("zone1_work_dir", "/root")).strip() or "/root",
         "zone1_dtb": str(deploy.get("zone1_dtb", "")).strip(),
         "scp_tmp_dir": scp_tmp_dir,
-        "scp_tmp_file": f"{scp_tmp_dir}/f",
+        "scp_tmp_file": f"{scp_tmp_dir}/.scp-partial",
         "retry_zone0": 2,
         "retry_network": 2,
         "retry_zone1": 1,

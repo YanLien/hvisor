@@ -546,41 +546,31 @@ def ensure_scp_tmp(cfg: dict[str, Any], term: Terminal) -> None:
 
 
 def scp_one_to_tmp(
-    cfg: dict[str, Any],
     term: Terminal,
     name: str,
     file_size: int,
     file_timeout: float,
     all_logs: list[str],
 ) -> None:
-    tmp = cfg["scp_tmp_dir"]
-    tmp_file = cfg["scp_tmp_file"]
+    board_run_check(
+        term, f'CI_N={shlex.quote(name)}; rm -f "$CI_F" "$CI_T/$CI_N"', timeout=15.0
+    )
     scp_limit = max(60, int(file_timeout) - 5)
     scp_cmd = (
-        f"timeout {scp_limit} scp -q $CI_SSH_OPTS $CI_SSH_HOST:$CI_D/{name} "
-        f"$CI_F </dev/null 2>/dev/null"
+        f'timeout {scp_limit} scp -q $CI_SSH_OPTS "$CI_SSH_HOST:$CI_D/$CI_N" '
+        '"$CI_F" </dev/null 2>/dev/null && mv "$CI_F" "$CI_T/$CI_N"'
     )
-    dest_in_tmp = f"{tmp}/{name}"
     try:
         rc, out = board_run_retry(term, scp_cmd, file_timeout, retries=0)
         if rc != 0:
             raise TerminalCommandError(f"board scp failed for {name!r}: {out.strip()}")
-        rc, out = board_run_retry(term, f"cp {tmp_file} {dest_in_tmp}", 30.0, retries=0)
-        if rc != 0:
-            raise TerminalCommandError(
-                f"board tmp install failed for {name!r}: {out.strip()}"
-            )
     except TerminalTimeoutError:
-        check_tmp = f"test $(wc -c < {tmp_file}) -eq {file_size}"
-        rc, out = board_run_retry(term, check_tmp, 30.0, retries=0)
+        # The final name exists only after this SCP command completed successfully.
+        check_dest = f'test "$(wc -c < "$CI_T/$CI_N")" = {file_size}'
+        rc, out = board_run_retry(term, check_dest, 30.0, retries=0)
         if rc != 0:
             all_logs.append(f"=== scp_{name} timeout ===\n{out}\n")
             raise
-        rc, out = board_run_retry(term, f"cp {tmp_file} {dest_in_tmp}", 30.0, retries=0)
-        if rc != 0:
-            raise TerminalCommandError(
-                f"board tmp install failed for {name!r}: {out.strip()}"
-            )
         print(f"[trans] scp recovered after timeout: {name}", flush=True)
     all_logs.append(f"=== scp_{name} ok ===\n")
 
@@ -673,7 +663,7 @@ def pull_to_tmp_and_install(cfg: dict[str, Any], term: Terminal) -> None:
         file_size = staging_path.joinpath(name).stat().st_size
         file_timeout = file_pull_timeout(file_size, remaining)
         print(f"[trans] scp ({index}/{len(pull_files)}): {name}", flush=True)
-        scp_one_to_tmp(cfg, term, name, file_size, file_timeout, all_logs)
+        scp_one_to_tmp(term, name, file_size, file_timeout, all_logs)
     for base, parts in sorted(split_groups.items()):
         assemble_split_in_tmp(cfg, term, staging_path, base, parts, all_logs)
     for gz_name in GUNZIP_ARTIFACTS:
