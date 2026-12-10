@@ -190,6 +190,10 @@ if {$ptest eq "mem"} {
     fail "unsupported PTEST=$ptest, use mem|irq|net|blk"
 }
 
+expect {
+    "root@(none):/home/arm64# " {}
+    timeout { fail "final guest command did not return to the zone0 prompt" }
+}
 send_user "\n============ Single Benchmark Finished ============\n"
 set run_exited_unexpectedly 0
 send "\x01x"
