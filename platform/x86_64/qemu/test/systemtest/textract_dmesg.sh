@@ -2,13 +2,12 @@
 
 # Define a function to process dmesg output
 extract_dmesg() {
-    local output_file="$1" # The first parameter is output file path
-
     # Capture dmesg output
-    local dmesg_output=$(dmesg)
+    local dmesg_output
+    dmesg_output=$(dmesg) || return $?
 
     # Process output with awk
-    echo "$dmesg_output" | awk '
+    printf '%s\n' "$dmesg_output" | awk '
     BEGIN {
         RS="\n"; # Set record separator to newline
     }
@@ -46,8 +45,8 @@ extract_dmesg() {
             printf "%s\n", output_lines[2]
         }
     }
-    ' > "$output_file"
+    '
 }
 
 # Call function with output file path
-extract_dmesg "$1"
+extract_dmesg > "$1"
