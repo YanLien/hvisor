@@ -55,7 +55,7 @@ static ssize_t read_full(int fd, void *buf, size_t len) {
 static ssize_t write_full(int fd, const void *buf, size_t len) {
     size_t off = 0;
     while (off < len) {
-        ssize_t ret = write(fd, (const char *)buf + off, len - off);
+        ssize_t ret = send(fd, (const char *)buf + off, len - off, MSG_NOSIGNAL);
         if (ret < 0) {
             if (errno == EINTR)
                 continue;
@@ -263,24 +263,47 @@ int virtio_add(int argc, char *argv[]) {
     VirtioControlResponse resp;
     struct sockaddr_un addr;
     char path[PATH_MAX];
-    if (argc < 4 || !realpath(argv[3], path))
+    if (argc < 4) {
+        fprintf(stderr, "Usage: hvisor virtio add <config.json>\n");
         return -1;
+    }
+    if (!realpath(argv[3], path)) {
+        fprintf(stderr, "virtio add: cannot resolve %s: %s\n", argv[3],
+                strerror(errno));
+        return -1;
+    }
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (fd < 0)
+    if (fd < 0) {
+        perror("virtio add: socket");
         return -1;
+    }
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
     snprintf(addr.sun_path, sizeof(addr.sun_path), "%s",
              VIRTIO_CTRL_SOCKET_PATH);
     if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        perror("virtio add: connect to " VIRTIO_CTRL_SOCKET_PATH);
         close(fd);
         return -1;
     }
     memset(&req, 0, sizeof(req));
     snprintf(req.op, sizeof(req.op), "%s", VIRTIO_CTRL_OP_ADD);
     snprintf(req.json_path, sizeof(req.json_path), "%s", path);
-    if (write_full(fd, &req, sizeof(req)) != sizeof(req) ||
-        read_full(fd, &resp, sizeof(resp)) != sizeof(resp)) {
+    ssize_t written = write_full(fd, &req, sizeof(req));
+    if (written != sizeof(req)) {
+        if (written < 0)
+            perror("virtio add: sending request");
+        else
+            fprintf(stderr, "virtio add: incomplete request\n");
+        close(fd);
+        return -1;
+    }
+    ssize_t received = read_full(fd, &resp, sizeof(resp));
+    if (received != sizeof(resp)) {
+        if (received < 0)
+            perror("virtio add: reading response");
+        else
+            fprintf(stderr, "virtio add: daemon closed before completing its response\n");
         close(fd);
         return -1;
     }
