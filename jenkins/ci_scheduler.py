@@ -213,12 +213,19 @@ def stop_dispatch(state: dict[str, Any], reason: str) -> None:
         state["stop_reason"] = reason
 
 
+def check_resource_incident(state: dict[str, Any], observed: dict[str, Any]) -> None:
+    if "incident_baseline" not in state:
+        state["incident_baseline"] = {}
+        resource_incident(state["incident_baseline"], state["started"])
+    if incident := resource_incident(state["incident_baseline"], observed):
+        stop_dispatch(state, f"CI_RESOURCE_INCIDENT: {incident}")
+
+
 def claim_observed(
     state: dict[str, Any], worker: str, observed: dict[str, Any]
 ) -> dict[str, Any]:
     # A controller restart can interrupt the sampler before its stop is recorded.
-    if incident := resource_incident(state["started"], observed):
-        stop_dispatch(state, f"CI_RESOURCE_INCIDENT: {incident}")
+    check_resource_incident(state, observed)
     return claim_next(
         state, worker, observed["effective_available_mib"], observed["monotonic"]
     )
@@ -272,8 +279,6 @@ def monitor(store: StateStore, output: Path, stop_file: Path) -> None:
     signal.signal(signal.SIGTERM, handle_signal)
     signal.signal(signal.SIGINT, handle_signal)
     previous_cpu = None
-    with store.transaction(write=False) as state:
-        first = state["started"]
     with output.open("w", encoding="utf-8") as stream:
         while True:
             with store.transaction() as state:
@@ -283,9 +288,8 @@ def monitor(store: StateStore, output: Path, stop_file: Path) -> None:
                 ]
                 observed["pending_count"] = len(state["pending"])
                 interval = state["policy"]["poll_seconds"]
-                if incident := resource_incident(first, observed):
-                    stop_dispatch(state, f"CI_RESOURCE_INCIDENT: {incident}")
-                elif state["pending"] and not state["stop_reason"]:
+                check_resource_incident(state, observed)
+                if state["pending"] and not state["stop_reason"]:
                     update_memory_pause(
                         state,
                         observed["effective_available_mib"],

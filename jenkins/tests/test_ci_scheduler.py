@@ -123,6 +123,19 @@ class QueueTests(unittest.TestCase):
         with self.assertRaises(ResourceError):
             order_bids(["a/../escape"], [])
 
+    def test_claim_remembers_first_readable_service_pid(self):
+        state = make_state()
+        sample = {"effective_available_mib": 13000, "monotonic": 1}
+        claim = claim_observed(state, "slot-1", {**sample, "jenkins_main_pid": 100})
+        self.assertEqual(claim["status"], "run")
+        complete_bid(state, "slot-1", claim["bid"], "SUCCESS", 2)
+        # A new worker process reads the queue back from JSON.
+        state = json.loads(json.dumps(state))
+        claim = claim_observed(state, "slot-2", {**sample, "jenkins_main_pid": 101})
+        self.assertEqual(claim["status"], "stopped")
+        self.assertIn("100 -> 101", claim["reason"])
+        self.assertNotIn("jenkins_main_pid", state["started"])
+
     def test_claim_detects_incident_even_when_monitor_was_interrupted(self):
         state = make_state()
         claim = claim_observed(

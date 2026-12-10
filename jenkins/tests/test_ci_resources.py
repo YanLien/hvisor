@@ -206,6 +206,20 @@ class ObservationTests(unittest.TestCase):
                 summarize_metrics(path.with_name("missing"), 3072, 5120)["samples"], 0
             )
 
+    def test_summary_detects_oom_when_preflight_counter_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "metrics.jsonl"
+            baseline = {"effective_available_mib": 10000, "monotonic": 0}
+            rows = [
+                {**baseline, "monotonic": 1, "cgroup_events": {"oom_kill": 4}},
+                {**baseline, "monotonic": 2},
+                {**baseline, "monotonic": 3, "cgroup_events": {"oom_kill": 5}},
+            ]
+            path.write_text("\n".join(json.dumps(row) for row in rows))
+            report = summarize_metrics(path, 3072, 5120, baseline)
+            self.assertIn("oom_kill increased (4 -> 5)", report["resource_incident"])
+            self.assertNotIn("cgroup_events", baseline)
+
     def test_summary_preserves_observed_oom_even_if_later_sample_lacks_counter(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "metrics.jsonl"

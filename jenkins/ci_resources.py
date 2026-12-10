@@ -315,14 +315,20 @@ def select_with_wait(policy: dict[str, Any]) -> tuple[dict[str, Any], dict[str, 
 
 
 def resource_incident(first: dict[str, Any], last: dict[str, Any]) -> str | None:
+    """Remember each counter's first available value and detect later changes."""
     for key in ("oom_kill", "oom_group_kill"):
-        before = first.get("cgroup_events", {}).get(key)
         after = last.get("cgroup_events", {}).get(key)
-        if before is not None and after is not None and after > before:
+        if after is None:
+            continue
+        before = first.setdefault("cgroup_events", {}).setdefault(key, after)
+        if after > before:
             return f"Jenkins cgroup {key} increased ({before} -> {after})"
     for key in ("jenkins_main_pid", "jenkins_restarts"):
-        before, after = first.get(key), last.get(key)
-        if before is not None and after is not None and before != after:
+        after = last.get(key)
+        if after is None:
+            continue
+        before = first.setdefault(key, after)
+        if before != after:
             return f"{key} changed ({before} -> {after})"
     return None
 
@@ -371,8 +377,12 @@ def summarize_metrics(
         for row in observations
         if row.get("cgroup_current_mib") is not None
     ]
+    incident_baseline: dict[str, Any] = {}
+    resource_incident(incident_baseline, first)
     incidents = [
-        incident for row in rows if (incident := resource_incident(first, row))
+        incident
+        for row in rows
+        if (incident := resource_incident(incident_baseline, row))
     ]
     report.update(
         start_available_mib=first["effective_available_mib"],
