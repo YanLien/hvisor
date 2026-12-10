@@ -1104,19 +1104,18 @@ static void print_cpu_list(uint64_t cpu_mask, char *outbuf, size_t bufsize) {
     int found_cpu = 0;
     char *buf = outbuf;
 
-    for (size_t i = 0; i < MAX_CPUS && (size_t)(buf - outbuf) < bufsize; i++) {
+    for (size_t i = 0; i < sizeof(cpu_mask) * CHAR_BIT; i++) {
         if ((cpu_mask & (1ULL << i)) != 0) {
-            if (found_cpu) {
-                *buf++ = ',';
-                *buf++ = ' ';
-            }
-            snprintf(buf, bufsize - (buf - outbuf), "%zu", i);
-            buf += strlen(buf);
+            size_t remaining = bufsize - (size_t)(buf - outbuf);
+            int len = snprintf(buf, remaining, "%s%zu", found_cpu ? ", " : "", i);
+            if (len < 0 || (size_t)len >= remaining)
+                return;
+            buf += len;
             found_cpu = 1;
         }
     }
     if (!found_cpu) {
-        memcpy(outbuf, "none", 5);
+        snprintf(outbuf, bufsize, "none");
     }
 }
 
@@ -1138,7 +1137,8 @@ static int zone_list(int argc, char *argv[]) {
            "name", "status");
 
     for (int i = 0; i < ret; i++) {
-        char cpu_list_str[256]; // Assuming this buffer size is enough
+        // Each CPU takes at most two digits and a two-character separator.
+        char cpu_list_str[sizeof(zones[i].cpus) * CHAR_BIT * 4];
         memset(cpu_list_str, 0, sizeof(cpu_list_str));
         print_cpu_list(zones[i].cpus, cpu_list_str, sizeof(cpu_list_str));
         printf("| %15u | %17s | %15s | %10s |\n", zones[i].zone_id,
