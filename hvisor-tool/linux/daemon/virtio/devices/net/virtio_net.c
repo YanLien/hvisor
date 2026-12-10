@@ -16,6 +16,7 @@
 #include "virtio.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/if_ether.h>
 #include <linux/if_tun.h>
 #include <net/if.h>
 #include <stdlib.h>
@@ -214,11 +215,11 @@ static void virtq_tx_handle_one_request(VirtIODevice *vdev, VirtQueue *vq,
     size_t packet_len = all_len - header_len;
     log_debug("packet send: %zu bytes", packet_len);
 
-    // The minimum packet for data link layer is 64 bytes.
-    char pad[64] = {0};
-    if (packet_len < 64) {
+    // TAP frames exclude the Ethernet frame check sequence.
+    char pad[ETH_ZLEN] = {0};
+    if (packet_len < ETH_ZLEN) {
         req.out_iov[req.out_count].iov_base = pad;
-        req.out_iov[req.out_count].iov_len = 64 - packet_len;
+        req.out_iov[req.out_count].iov_len = ETH_ZLEN - packet_len;
         req.out_count++;
     }
     ssize_t len = writev(net->tapfd, req.out_iov, req.out_count);
