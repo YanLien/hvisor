@@ -266,7 +266,11 @@ impl VirtUart16550a {
                     if uart.fifo.is_empty() {
                         0
                     } else {
-                        uart.fifo.pop()
+                        let byte = uart.fifo.pop();
+                        if uart.fifo.is_empty() {
+                            uart.lsr &= !LineStatusFlags::RCVR_DATA_READY.bits();
+                        }
+                        byte
                     }
                 }
             }
@@ -287,12 +291,8 @@ impl VirtUart16550a {
                 if !uart.fifo.is_full() {
                     if let Some(c) = console_getchar() {
                         uart.fifo.push(c);
+                        uart.lsr |= LineStatusFlags::RCVR_DATA_READY.bits();
                     }
-                }
-                if !uart.fifo.is_empty() {
-                    uart.lsr |= LineStatusFlags::RCVR_DATA_READY.bits();
-                } else {
-                    uart.lsr &= (!LineStatusFlags::RCVR_DATA_READY).bits();
                 }
                 uart.lsr
             }
