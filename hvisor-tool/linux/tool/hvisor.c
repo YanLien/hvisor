@@ -770,11 +770,20 @@ static int zone_start_from_json(const char *json_config_path,
 
     config->zone_id = zone_id_json->valueint;
 
-    int num_cpus = SAFE_CJSON_GET_ARRAY_SIZE(cpus_json);
-
-    for (int i = 0; i < num_cpus; i++) {
-        config->cpus |=
-            (1ULL << SAFE_CJSON_GET_ARRAY_ITEM(cpus_json, i)->valueint);
+    if (!cJSON_IsArray(cpus_json) || cJSON_GetArraySize(cpus_json) == 0) {
+        log_error("cpus must be a nonempty array of CPU IDs");
+        goto err_out;
+    }
+    const size_t cpu_mask_bits = sizeof(config->cpus) * CHAR_BIT;
+    const cJSON *cpu;
+    cJSON_ArrayForEach(cpu, cpus_json) {
+        if (!cJSON_IsNumber(cpu) || cpu->valuedouble != cpu->valueint ||
+            cpu->valueint < 0 || (size_t)cpu->valueint >= cpu_mask_bits) {
+            log_error("cpus must contain integer CPU IDs from 0 to %zu",
+                      cpu_mask_bits - 1);
+            goto err_out;
+        }
+        config->cpus |= 1ULL << cpu->valueint;
     }
 
     int num_memory_regions = SAFE_CJSON_GET_ARRAY_SIZE(memory_regions_json);
