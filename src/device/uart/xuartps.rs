@@ -209,7 +209,11 @@ impl ZynqUart {
         self.regs().fifo.set(c as u32);
     }
     fn getchar(&mut self) -> Option<u8> {
-        todo!();
+        if self.regs().sr.is_set(SR::sr_rxempty) {
+            None
+        } else {
+            Some(self.regs().fifo.get() as u8)
+        }
     }
 }
 
