@@ -98,7 +98,7 @@ after 5000  # Delay 5 seconds
 # Compare test results and print finally
 expect {
     "root@zone0:/# " {
-        send "./test/tresult.sh\r"
+        send "./test/tresult.sh; printf '\\nHVISOR_TEST_STATUS=%d\\n' \$?\r"
     }
     timeout {
         exit 1
@@ -106,13 +106,15 @@ expect {
 }
 
 expect {
-    "Error: Test fail. Exiting script." {
+    -re {(?m)^HVISOR_TEST_STATUS=([0-9]+)\r?\n} {
+        exit $expect_out(1,string)
+    }
+    timeout {
+        puts stderr "Timed out waiting for the guest test result"
         exit 1
     }
-    "All tests passed. Script is exiting normally." {
-        exit 0
+    eof {
+        puts stderr "Guest console closed before reporting the test result"
+        exit 1
     }
 }
-
-# exit
-expect eof
