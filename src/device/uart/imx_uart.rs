@@ -22,6 +22,9 @@ use crate::platform::BOARD_UART_BASE;
 
 const UTS: usize = 0xb4;
 const UTXD: usize = 0x40;
+const URXD: usize = 0x00;
+const USR2: usize = 0x98;
+const USR2_RDR: u32 = 1 << 0;
 const UTS_TXEMPTY: u32 = 1 << 6;
 
 // lazy_static! {
@@ -53,7 +56,12 @@ impl ImxUart {
         }
     }
     fn getchar(&mut self) -> Option<u8> {
-        todo!()
+        let status = unsafe { ptr::read_volatile((self.base_vaddr + USR2) as *const u32) };
+        if status & USR2_RDR == 0 {
+            return None;
+        }
+        let data = unsafe { ptr::read_volatile((self.base_vaddr + URXD) as *const u32) };
+        Some(data as u8)
     }
 }
 
