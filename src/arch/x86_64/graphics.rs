@@ -59,6 +59,7 @@ pub struct FramebufferInfo {
     max_char_nr_x: usize,
     max_char_nr_y: usize,
     pub addr: usize,
+    stride_pixels: usize,
     pub width: usize,
     pub height: usize,
 }
@@ -85,10 +86,9 @@ pub fn font_init(psf: &'static [u8]) {
     });
 
     let framebuffer = &get_multiboot_tags().framebuffer;
-    let mid_addr = framebuffer.addr
-        + (framebuffer.width as u64)
-            * ((framebuffer.height as u64) / 2)
-            * ((framebuffer.bpp as u64) / 8);
+    #[cfg(split_screen)]
+    let mid_addr =
+        framebuffer.addr + u64::from(framebuffer.pitch) * u64::from(framebuffer.height / 2);
     FRAMEBUFFER_INFO.call_once(|| {
         Mutex::new(FramebufferInfo {
             cursor_x: 0,
@@ -102,6 +102,7 @@ pub fn font_init(psf: &'static [u8]) {
             addr: framebuffer.addr as _,
             #[cfg(all(split_screen))]
             addr: mid_addr as _,
+            stride_pixels: framebuffer.pitch as usize / size_of::<u32>(),
             width: framebuffer.width as _,
             #[cfg(not(split_screen))]
             height: framebuffer.height as _,
@@ -114,14 +115,12 @@ pub fn font_init(psf: &'static [u8]) {
 }
 
 fn fb_clear_screen() {
-    let mut fb_info = FRAMEBUFFER_INFO.get().unwrap().lock();
-    let mut ptr = fb_info.addr as *mut u32;
-    for height in 0..fb_info.height {
-        for width in 0..fb_info.width {
-            unsafe {
-                core::ptr::write_volatile(ptr, 0);
-                ptr = ptr.wrapping_add(1);
-            }
+    let fb_info = FRAMEBUFFER_INFO.get().unwrap().lock();
+    let base = fb_info.addr as *mut u32;
+    for y in 0..fb_info.height {
+        let row = base.wrapping_add(y * fb_info.stride_pixels);
+        for x in 0..fb_info.width {
+            unsafe { core::ptr::write_volatile(row.wrapping_add(x), 0) };
         }
     }
 }
@@ -137,7 +136,7 @@ fn fb_putchar_internal(ch: u16, fg: u32, bg: u32) {
     {
         let mut fb_info = FRAMEBUFFER_INFO.get().unwrap().lock();
         // current pixel
-        let cur = fb_info.cursor_y * font_info.height * fb_info.width
+        let cur = fb_info.cursor_y * font_info.height * fb_info.stride_pixels
             + fb_info.cursor_x * font_info.width;
         let base = fb_info.addr as *mut u32;
 
@@ -153,7 +152,7 @@ fn fb_putchar_internal(ch: u16, fg: u32, bg: u32) {
                     false => bg,
                 };
 
-                let ptr = base.wrapping_add(cur + y * fb_info.width + x);
+                let ptr = base.wrapping_add(cur + y * fb_info.stride_pixels + x);
                 unsafe { core::ptr::write_volatile(ptr, color) };
 
                 mask = mask >> 1;
@@ -184,7 +183,7 @@ fn fb_putchar_new_line(bg: u32) {
     }
 
     for y in 0..font_info.height {
-        let y1 = (y + fb_info.cursor_y * font_info.height) * fb_info.width;
+        let y1 = (y + fb_info.cursor_y * font_info.height) * fb_info.stride_pixels;
         for x in 0..fb_info.width {
             unsafe { core::ptr::write_volatile(base.wrapping_add(x + y1), bg) };
         }
@@ -193,8 +192,8 @@ fn fb_putchar_new_line(bg: u32) {
     // may need to scroll up
     /*if fb_info.cursor_y >= fb_info.max_char_nr_y {
         for y in 0..((fb_info.max_char_nr_y - 1) * font_info.height) {
-            let y1 = y * fb_info.width;
-            let y2 = (y + font_info.height) * fb_info.width;
+            let y1 = y * fb_info.stride_pixels;
+            let y2 = (y + font_info.height) * fb_info.stride_pixels;
             for x in 0..fb_info.width {
                 unsafe {
                     core::ptr::write_volatile(
@@ -206,7 +205,7 @@ fn fb_putchar_new_line(bg: u32) {
         }
 
         for y in 0..font_info.height {
-            let y1 = (y + (fb_info.max_char_nr_y - 1) * font_info.height) * fb_info.width;
+            let y1 = (y + (fb_info.max_char_nr_y - 1) * font_info.height) * fb_info.stride_pixels;
             for x in 0..fb_info.width {
                 unsafe { core::ptr::write_volatile(base.wrapping_add(x + y1), bg) };
             }

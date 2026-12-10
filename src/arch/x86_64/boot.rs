@@ -394,20 +394,17 @@ impl BootParams {
     fn set_screen_info(&mut self, config: &HvZoneConfig, gpm: &mut MemorySet<Stage2PageTable>) {
         let fb_info = &get_multiboot_tags().framebuffer;
 
-        let bytes_per_pixel = (fb_info.bpp as usize) / 8;
-        let width = fb_info.width as usize;
-
         #[cfg(not(split_screen))]
         let height = fb_info.height as usize;
         #[cfg(all(split_screen))]
         let height = (fb_info.height / 2) as usize;
 
         self.screen_info.lfb_base = config.arch_config.screen_base as _;
-        self.screen_info.lfb_width = width as _;
+        self.screen_info.lfb_width = fb_info.width as _;
         self.screen_info.lfb_height = height as _;
         self.screen_info.lfb_depth = fb_info.bpp as _;
-        self.screen_info.lfb_size = (bytes_per_pixel * width * height) as _;
-        self.screen_info.lfb_linelength = (bytes_per_pixel * width) as _;
+        self.screen_info.lfb_size = (fb_info.pitch as usize * height) as _;
+        self.screen_info.lfb_linelength = fb_info.pitch as _;
 
         // TODO: custom
         self.screen_info.blue_size = 8;
