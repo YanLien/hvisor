@@ -151,8 +151,8 @@ ensure_config:
 	fi
 
 defconfig: kconfig_venv
-	@rm -f $(hvisor_bin) $(hvisor_bin).tmp
 	@$(kconfig_python) tools/kconfig/kconfig_cli.py defconfig
+	@rm -f $(hvisor_bin) $(hvisor_bin).tmp
 
 menuconfig: kconfig_venv
 	@$(kconfig_python) tools/kconfig/kconfig_cli.py menuconfig
