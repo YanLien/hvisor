@@ -380,7 +380,8 @@ static int virtio_net_parse_params(const cJSON *json, VirtioDeviceParams *out) {
     memcpy(p->tap, tap->valuestring, strlen(tap->valuestring) + 1);
 
     cJSON *mac_json = cJSON_GetObjectItem(json, "mac");
-    if (cJSON_GetArraySize(mac_json) != 6) {
+    if (!cJSON_IsArray(mac_json) || cJSON_GetArraySize(mac_json) != 6) {
+        log_error("mac must be an array of six bytes");
         free(p);
         return -EINVAL;
     }
