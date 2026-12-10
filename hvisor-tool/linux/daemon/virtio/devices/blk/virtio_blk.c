@@ -327,7 +327,6 @@ static BlkDev *init_blk_dev(VirtIODevice *vdev) {
 
     vdev->dev = dev;
     dev->config.capacity = -1;
-    dev->config.size_max = -1;
     dev->config.seg_max = BLK_SEG_MAX;
     dev->config.blk_size = SECTOR_BSIZE;
     dev->img_fd = -1;
@@ -403,7 +402,6 @@ static int virtio_blk_init(VirtIODevice *vdev, const char *img_path) {
         }
     }
     dev->config.capacity = blk_size;
-    dev->config.size_max = blk_size;
 
     log_info("virtio_blk_init: %s, size is %" PRIu64, img_path,
              dev->config.capacity);

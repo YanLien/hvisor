@@ -50,7 +50,7 @@ _Static_assert(BLK_SEG_MAX + 2 <= VIRTQUEUE_BLK_MAX_SIZE,
 
 // VIRTIO_RING_F_EVENT_IDX is also supported, but disabled for now.
 #define BLK_SUPPORTED_FEATURES                                                 \
-    ((1ULL << VIRTIO_BLK_F_SEG_MAX) | (1ULL << VIRTIO_BLK_F_SIZE_MAX) |        \
+    ((1ULL << VIRTIO_BLK_F_SEG_MAX) |                                          \
      (1ULL << VIRTIO_BLK_F_FLUSH) | (1ULL << VIRTIO_F_VERSION_1) |             \
      (1ULL << VIRTIO_RING_F_INDIRECT_DESC))
 
