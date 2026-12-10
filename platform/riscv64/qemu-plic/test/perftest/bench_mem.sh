@@ -3,6 +3,13 @@
 RESULT_DIR="./test/perfresult"
 mkdir -p "$RESULT_DIR"
 OUTFILE="$RESULT_DIR/bench_mem.txt"
+
+run_write() {
+    write_status=0
+    write_output=$("$@" 2>&1) || write_status=$?
+    printf '%s\n' "$write_output" | tee -a "$OUTFILE" || return 1
+    return "$write_status"
+}
 echo "=== Memory Benchmark ===" | tee "$OUTFILE"
 echo "Date: $(date)" | tee -a "$OUTFILE"
 echo "" | tee -a "$OUTFILE"
@@ -42,8 +49,8 @@ if command -v fio > /dev/null 2>&1; then
         echo "" | tee -a "$OUTFILE"
     else
         echo "[fio seq-write ${FIO_SIZE_MIB}M -> $BENCH_DIR]" | tee -a "$OUTFILE"
-        if fio --name=seq-write --rw=write --bs=1M --size="${FIO_SIZE_MIB}M" --numjobs=1 \
-            --filename="${FIO_FILE}" --end_fsync=1 --output-format=normal 2>&1 | tee -a "$OUTFILE"; then
+        if run_write fio --name=seq-write --rw=write --bs=1M --size="${FIO_SIZE_MIB}M" --numjobs=1 \
+            --filename="${FIO_FILE}" --end_fsync=1 --output-format=normal; then
             echo "" | tee -a "$OUTFILE"
             echo "[fio seq-read ${FIO_SIZE_MIB}M <- $BENCH_DIR]" | tee -a "$OUTFILE"
             fio --name=seq-read --rw=read --bs=1M --size="${FIO_SIZE_MIB}M" --numjobs=1 \
@@ -84,7 +91,7 @@ else
         echo "" | tee -a "$OUTFILE"
     else
         echo "[Write: dd if=/dev/zero of=$BENCH_FILE bs=1M count=$DD_COUNT_MIB conv=fdatasync]" | tee -a "$OUTFILE"
-        if dd if=/dev/zero of="$BENCH_FILE" bs=1M count="$DD_COUNT_MIB" conv=fdatasync 2>&1 | tee -a "$OUTFILE"; then
+        if run_write dd if=/dev/zero of="$BENCH_FILE" bs=1M count="$DD_COUNT_MIB" conv=fdatasync; then
             echo "" | tee -a "$OUTFILE"
             echo "[Read: dd if=$BENCH_FILE of=/dev/null bs=1M]" | tee -a "$OUTFILE"
             dd if="$BENCH_FILE" of=/dev/null bs=1M 2>&1 | tee -a "$OUTFILE"
