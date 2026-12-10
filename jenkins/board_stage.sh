@@ -22,17 +22,20 @@ SCRIPTS_DIR="${PLATFORM_DIR}/scripts"
 ZONE1_BOOT_SCRIPT="${SCRIPTS_DIR}/boot_zone1.sh"
 CHECK_SERIAL_SCRIPT="${WORKSPACE_ROOT}/jenkins/check_serial.sh"
 
-if [ -z "${ZONE1_DTB:-}" ]; then
-    for candidate in \
-        "${IMAGE_DIR}/dts/zone1-linux.dtb" \
-        "${IMAGE_DIR}/dts/linux2.dtb"; do
+find_zone1_dtb() {
+    if [ -n "${ZONE1_DTB:-}" ]; then
+        set -- "${ZONE1_DTB}"
+    else
+        set -- "${IMAGE_DIR}/dts/zone1-linux.dtb" "${IMAGE_DIR}/dts/linux2.dtb"
+    fi
+    for candidate do
         if [ -f "${candidate}" ]; then
-            ZONE1_DTB="${candidate}"
-            break
+            printf '%s\n' "${candidate}"
+            return 0
         fi
     done
-    ZONE1_DTB=${ZONE1_DTB:-${IMAGE_DIR}/dts/zone1-linux.dtb}
-fi
+    return 1
+}
 
 echo "ARCH: ${ARCH}"
 echo "BOARD: ${BOARD}"
@@ -52,9 +55,15 @@ if [ ! -f "${ZONE1_BOOT_SCRIPT}" ]; then
     exit 1
 fi
 
-if [ ! -f "${ZONE1_DTB}" ] && [ -d "${IMAGE_DIR}/dts" ]; then
-    echo "zone1 dtb is missing, building from ${IMAGE_DIR}/dts"
-    make -C "${IMAGE_DIR}/dts" all || true
+if ! selected_dtb=$(find_zone1_dtb); then
+    if [ -d "${IMAGE_DIR}/dts" ]; then
+        echo "zone1 dtb is missing, building from ${IMAGE_DIR}/dts"
+        make -C "${IMAGE_DIR}/dts" all || true
+    fi
+    if ! selected_dtb=$(find_zone1_dtb) && [ -n "${ZONE1_DTB:-}" ]; then
+        echo "error: configured zone1 dtb not found: ${ZONE1_DTB}" >&2
+        exit 1
+    fi
 fi
 
 rm -rf "${STAGING_DIR}"
@@ -65,10 +74,10 @@ gzip -c "${HVISOR_TOOL_PATH}/output/hvisor" > "${STAGING_DIR}/hvisor.gz"
 cp "${CONFIGS_DIR}/"* "${STAGING_DIR}/"
 cp "${ZONE1_BOOT_SCRIPT}" "${STAGING_DIR}/"
 
-if [ -f "${ZONE1_DTB}" ]; then
-    cp "${ZONE1_DTB}" "${STAGING_DIR}/"
+if [ -n "${selected_dtb}" ]; then
+    cp "${selected_dtb}" "${STAGING_DIR}/"
 else
-    echo "warning: zone1 dtb unavailable, skip copying ${ZONE1_DTB}"
+    echo "warning: zone1 dtb unavailable, skipping zone1 dtb"
 fi
 
 if [ -f "${CHECK_SERIAL_SCRIPT}" ]; then
