@@ -46,17 +46,10 @@ OBJDUMP = aarch64-linux-gnu-objdump
 
 ifndef PETALINUX_SDK_ROOT
 	PETALINUX_SDK_ROOT = $(DEFAULT_PETALINUX_SDK_PATH)
-else
-# set PETALINUX_SDK_ROOT in your environment to override the default
-	PETALINUX_SDK_ROOT = $(PETALINUX_SDK_ROOT)	
 endif
-
 
 ifndef PETALINUX_PROJECT_PATH
 	PETALINUX_PROJECT_PATH = $(DEFAULT_PETALINUX_PROJECT_PATH)
-else
-# set PETALINUX_PROJECT_PATH in your environment to override the default
-	PETALINUX_PROJECT_PATH = $(PETALINUX_PROJECT_PATH)
 endif
 
 HVISOR_TMP_PATH = $(shell readlink -f $(hvisor_bin).tmp)
