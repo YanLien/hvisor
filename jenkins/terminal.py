@@ -74,11 +74,25 @@ class QemuSocketBackend(TerminalBackend):
     def open(self) -> None:
         if self._sock is not None:
             return
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        sock.settimeout(self.connect_timeout)
-        sock.connect(self.path)
-        sock.setblocking(False)
-        self._sock = sock
+        deadline = time.monotonic() + self.connect_timeout
+        while True:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                sock.settimeout(max(0.0, deadline - time.monotonic()))
+                sock.connect(self.path)
+                sock.setblocking(False)
+            except (FileNotFoundError, ConnectionRefusedError, BlockingIOError, TimeoutError) as exc:
+                sock.close()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TerminalTimeoutError(f"QEMU socket not ready: {self.path}") from exc
+                time.sleep(min(0.2, remaining))
+            except OSError:
+                sock.close()
+                raise
+            else:
+                self._sock = sock
+                return
 
     def close(self) -> None:
         if self._sock is None:

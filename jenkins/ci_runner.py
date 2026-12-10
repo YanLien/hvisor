@@ -6,7 +6,6 @@ import hashlib
 import os
 import re
 import shlex
-import socket
 import signal
 import subprocess
 import time
@@ -33,22 +32,6 @@ CaseFunc = Callable[[dict[str, Any], Terminal | None], int]
 
 def platform_board(board: str, configured: str = "") -> str:
     return configured.strip() or board
-
-
-def wait_qemu_socket(path: str, timeout: float = 30.0) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if Path(path).exists():
-            try:
-                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                sock.settimeout(0.5)
-                sock.connect(path)
-                sock.close()
-                return
-            except OSError:
-                pass
-        time.sleep(0.2)
-    raise SystemExit(f"qemu socket not ready: {path}")
 
 
 def terminate_managed_process(cfg: dict[str, Any]) -> None:
@@ -163,8 +146,7 @@ def zone0_start(cfg: dict[str, Any], term: Terminal | None) -> int:
             cmd, cwd=cfg["workspace"], start_new_session=True, env=env
         )
         cfg["_managed_proc"] = proc
-        wait_qemu_socket(cfg["socket_path"], timeout=30.0)
-        with build_terminal(cfg) as qemu_term:
+        with Terminal.from_qemu_socket(cfg["socket_path"], connect_timeout=30.0) as qemu_term:
             bid = cfg["bid"]
             if bid == "aarch64/qemu-gicv3":
                 _ = read_and_print_until_quiet(
