@@ -706,8 +706,9 @@ static int zone_apply_dynamic_ecam(int fd, zone_config_t *config) {
     }
 
     if (config->pci_config[0].ecam_base != ecam_base) {
-        log_info("zone %s: dynamic ECAM base 0x%llx -> 0x%llx", config->name,
-                 config->pci_config[0].ecam_base, ecam_base);
+        log_info("zone %.*s: dynamic ECAM base 0x%llx -> 0x%llx",
+                 CONFIG_NAME_MAXLEN, config->name, config->pci_config[0].ecam_base,
+                 ecam_base);
         config->pci_config[0].ecam_base = ecam_base;
     }
 
@@ -767,6 +768,18 @@ static int zone_start_from_json(const char *json_config_path,
     CHECK_JSON_NULL_ERR_OUT(interrupts_json, "interrupts")
     CHECK_JSON_NULL_ERR_OUT(ivc_configs_json, "ivc_configs")
     // modules is an optional configuration, just skip it here
+
+    if (!cJSON_IsString(name_json)) {
+        log_error("Zone name must be a string");
+        goto err_out;
+    }
+    size_t name_len = strlen(name_json->valuestring);
+    if (name_len > sizeof(config->name)) {
+        log_error("Zone name too long: %s", name_json->valuestring);
+        goto err_out;
+    }
+    // The zero-initialized ABI field can hold a full-width name.
+    memcpy(config->name, name_json->valuestring, name_len);
 
     config->zone_id = zone_id_json->valueint;
 
@@ -943,14 +956,7 @@ static int zone_start_from_json(const char *json_config_path,
         goto err_out;
     }
 
-    // check name length
-    if (strlen(name_json->valuestring) > CONFIG_NAME_MAXLEN) {
-        log_error("Zone name too long: %s", name_json->valuestring);
-        goto err_out;
-    }
-    strncpy(config->name, name_json->valuestring, CONFIG_NAME_MAXLEN);
-
-    log_info("Zone name: %s", config->name);
+    log_info("Zone name: %.*s", CONFIG_NAME_MAXLEN, config->name);
 
 #ifndef LOONGARCH64
     // Parse architecture-specific configurations (interrupts for each platform)
@@ -985,7 +991,8 @@ static int zone_start_from_json(const char *json_config_path,
         }
     }
 
-    log_info("Calling ioctl to start zone: [%s]", config->name);
+    log_info("Calling ioctl to start zone: [%.*s]", CONFIG_NAME_MAXLEN,
+             config->name);
 
     int err = ioctl(fd, HVISOR_ZONE_START, config);
 
@@ -1141,8 +1148,8 @@ static int zone_list(int argc, char *argv[]) {
         char cpu_list_str[256]; // Assuming this buffer size is enough
         memset(cpu_list_str, 0, sizeof(cpu_list_str));
         print_cpu_list(zones[i].cpus, cpu_list_str, sizeof(cpu_list_str));
-        printf("| %15u | %17s | %15s | %10s |\n", zones[i].zone_id,
-               cpu_list_str, zones[i].name,
+        printf("| %15u | %17s | %15.*s | %10s |\n", zones[i].zone_id,
+               cpu_list_str, CONFIG_NAME_MAXLEN, zones[i].name,
                zones[i].is_err ? "error" : "running");
     }
     free(zones);
