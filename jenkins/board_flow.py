@@ -19,7 +19,7 @@ ZONE0_READY_PATTERN = r"root@[^\r\n]*#\s?|(?:\r?\n)#\s*(?:\r?\n|$)"
 ZONE1_INNER_PROMPT_TIMEOUT = 60.0
 ZONE1_PTS_PATTERN = r"/dev/pts/\d+"
 GUNZIP_ARTIFACTS = {"hvisor.gz": "hvisor"}
-SPLIT_PART_RE = re.compile(r"^(.+)\.part\.[a-z]{2}$")
+SPLIT_PART_RE = re.compile(r"(.+)\.part\.((?:[a-z]{2})+)")
 BOARD_PUBKEY_LINE = re.compile(r"^ssh-(?:ed25519|rsa)\s+\S+")
 BOARD_CMD_MARKER_RE = re.compile(r"__HV_M_(?P<run_id>[a-f0-9]{4}):(?P<rc>\d+)")
 MAX_BOARD_CMD_LEN = 128
@@ -522,10 +522,14 @@ def parse_staging(
         if not entry.is_file():
             continue
         name = entry.name
-        match = SPLIT_PART_RE.match(name)
+        match = SPLIT_PART_RE.fullmatch(name)
         if match:
-            split_groups.setdefault(match.group(1), []).append(name)
-            continue
+            base, suffix = match.groups()
+            # GNU split grows from yz to zaaa and adds a leading z at each expansion.
+            prefix_length = len(suffix) // 2 - 1
+            if suffix.startswith("z" * prefix_length):
+                split_groups.setdefault(base, []).append(name)
+                continue
         regular.append(name)
     for base in split_groups:
         split_groups[base] = sorted(split_groups[base])
