@@ -79,7 +79,12 @@ impl Uart16550 {
 
     #[inline]
     fn getchar(&mut self) -> Option<u8> {
-        todo!()
+        const LSR_DATA_READY: u32 = 1 << 0;
+        if self.regs().LSR.get() & LSR_DATA_READY != 0 {
+            Some(self.regs().THR_RBR_DLL.get() as u8)
+        } else {
+            None
+        }
     }
 }
 
