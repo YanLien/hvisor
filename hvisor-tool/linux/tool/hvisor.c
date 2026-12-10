@@ -1060,8 +1060,8 @@ static int zone_shutdown(int argc, char *argv[]) {
 
     char *end = NULL;
     errno = 0;
-    unsigned long long parsed = strtoull(id_str, &end, 10);
-    if (errno || end == id_str || *end != '\0' || parsed == 0 ||
+    long long parsed = strtoll(id_str, &end, 10);
+    if (errno || end == id_str || *end != '\0' || parsed <= 0 ||
         parsed >= MAX_ZONES) {
         log_error("zone_shutdown: invalid zone id '%s'", id_str);
         return -1;
