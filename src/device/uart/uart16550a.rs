@@ -202,7 +202,7 @@ pub struct VirtUart16550aUnlocked {
 impl VirtUart16550aUnlocked {
     fn new() -> Self {
         Self {
-            iir: 0,
+            iir: InterruptIdentFlags::NO_INTR_IS_PENDING.bits(),
             ier: 0,
             lcr: 0,
             lsr: (LineStatusFlags::XMIT_HOLD_REG_EMPTY | LineStatusFlags::XMIT_EMPTY).bits(),
@@ -211,24 +211,19 @@ impl VirtUart16550aUnlocked {
     }
 
     fn update_irq(&mut self) {
-        let mut iir: u8 = 0;
-
-        if self.ier & InterruptEnableFlags::ENABLE_RCVR_DATA_AVAIL_INTR.bits() != 0
+        self.iir = if self.ier & InterruptEnableFlags::ENABLE_RCVR_DATA_AVAIL_INTR.bits() != 0
             && self.lsr & LineStatusFlags::RCVR_DATA_READY.bits() != 0
         {
-            iir |= InterruptIdentFlags::RCVR_DATA_AVAIL.bits();
-        }
-
-        if self.ier & InterruptEnableFlags::ENABLE_XMIT_HOLD_REG_EMPTY_INTR.bits() != 0
+            InterruptIdentFlags::RCVR_DATA_AVAIL.bits()
+        } else if self.ier & InterruptEnableFlags::ENABLE_XMIT_HOLD_REG_EMPTY_INTR.bits() != 0
             && self.lsr & LineStatusFlags::XMIT_HOLD_REG_EMPTY.bits() != 0
         {
-            iir |= InterruptIdentFlags::XMIT_HOLD_REG_EMPTY.bits();
-        }
-
-        if iir == 0 {
-            self.iir = InterruptIdentFlags::NO_INTR_IS_PENDING.bits();
+            InterruptIdentFlags::XMIT_HOLD_REG_EMPTY.bits()
         } else {
-            self.iir = iir;
+            InterruptIdentFlags::NO_INTR_IS_PENDING.bits()
+        };
+
+        if self.iir != InterruptIdentFlags::NO_INTR_IS_PENDING.bits() {
             // use COM1 irq
             inject_irq(0x4, false);
         }
