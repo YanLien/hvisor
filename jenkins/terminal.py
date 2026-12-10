@@ -444,7 +444,8 @@ class Terminal:
         run_id = new_marker_id()
         marker = f"__HV_M_{run_id}:0"
         offset = self._collector.offset()
-        self.send(f"{command}; echo {marker}")
+        # Assemble the marker in the shell so command echo cannot satisfy the wait.
+        self.send(f"{command}; printf '__HV_M_%s:0\\n' {run_id}")
 
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
