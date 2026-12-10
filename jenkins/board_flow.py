@@ -478,11 +478,11 @@ def setup_board_network(cfg: dict[str, Any], term: Terminal) -> None:
 
 
 def resolve_staging_dir(raw: str, arch: str, board: str) -> str:
-    base = (raw or "/home/light/ci_deploy").rstrip("/")
+    base = Path(raw or "/home/light/ci_deploy")
     suffix = f"{arch}__{board.replace('/', '__')}"
-    if base.endswith(suffix):
-        return base
-    return f"{base}/{suffix}"
+    if base.name == suffix:
+        return str(base)
+    return str(base / suffix)
 
 
 def stage_board_files(cfg: dict[str, Any]) -> None:

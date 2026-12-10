@@ -23,6 +23,7 @@ from board_flow import (
     get_board_terminal,
     logs_dir,
     release_logs_ownership,
+    resolve_staging_dir,
 )
 from ci_config import get_bid_entry, load_ci, parse_bid
 from terminal import Terminal, TerminalCommandError, TerminalTimeoutError
@@ -137,14 +138,6 @@ def run_and_print_send_only(
     if output:
         print(output, end="", flush=True)
     return output
-
-
-def resolve_staging_dir(raw: str, arch: str, board: str) -> str:
-    base = (raw or "/home/light/ci_deploy").rstrip("/")
-    suffix = f"{arch}__{board.replace('/', '__')}"
-    if base.endswith(suffix):
-        return base
-    return f"{base}/{suffix}"
 
 
 def zone0_start(cfg: dict[str, Any], term: Terminal | None) -> int:
