@@ -196,6 +196,7 @@ pub struct VirtUart16550aUnlocked {
     ier: u8,
     lcr: u8,
     lsr: u8,
+    scratch: u8,
     fifo: Fifo<64>,
 }
 
@@ -206,6 +207,7 @@ impl VirtUart16550aUnlocked {
             ier: 0,
             lcr: 0,
             lsr: (LineStatusFlags::XMIT_HOLD_REG_EMPTY | LineStatusFlags::XMIT_EMPTY).bits(),
+            scratch: 0,
             fifo: Fifo::new(),
         }
     }
@@ -296,7 +298,8 @@ impl VirtUart16550a {
                 }
                 uart.lsr
             }
-            UartReg::MODEM_CTRL | UartReg::MODEM_STATUS | UartReg::SCRATCH => {
+            UartReg::SCRATCH => uart.scratch,
+            UartReg::MODEM_CTRL | UartReg::MODEM_STATUS => {
                 debug!("Unimplemented serial port I/O read: {:#x}", port); // unimplemented
                 0
             }
@@ -334,7 +337,8 @@ impl VirtUart16550a {
             UartReg::LINE_CTRL => {
                 uart.lcr = value;
             }
-            UartReg::FIFO_CTRL | UartReg::MODEM_CTRL | UartReg::SCRATCH => {
+            UartReg::SCRATCH => uart.scratch = value,
+            UartReg::FIFO_CTRL | UartReg::MODEM_CTRL => {
                 debug!("Unimplemented serial port I/O write: {:#x}", port);
             }
             UartReg::LINE_STATUS => {} // ignore
