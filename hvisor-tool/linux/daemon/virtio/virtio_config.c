@@ -6,7 +6,6 @@
 #include <string.h>
 
 #include "json_parse.h"
-#include "loader.h"
 #include "log.h"
 #include "safe_cjson.h"
 #include "virtio_blk.h"
@@ -260,16 +259,11 @@ static int create_virtio_config_devices(const VirtioConfig *cfg) {
 }
 
 int virtio_start_from_json(char *json_path) {
-    uint64_t file_size = 0;
-    char *buffer = read_file(json_path, &file_size);
-    if (!buffer)
+    cJSON *root = parse_json_file(json_path);
+    if (!root)
         return -1;
-    buffer[file_size] = '\0';
-    cJSON *root = SAFE_CJSON_PARSE(buffer);
     VirtioConfig config;
     int err = -1;
-    if (!root)
-        goto out;
     if (parse_virtio_config(root, &config) != 0 ||
         virtio_validate_config_devices(&config) != 0)
         goto out_config;
@@ -282,7 +276,5 @@ int virtio_start_from_json(char *json_path) {
 out_config:
     free_virtio_config(&config);
     cJSON_Delete(root);
-out:
-    free(buffer);
     return err;
 }

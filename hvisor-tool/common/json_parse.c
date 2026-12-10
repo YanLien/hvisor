@@ -1,9 +1,34 @@
 #include "json_parse.h"
+#include "log.h"
 
 #include <errno.h>
 #include <inttypes.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+cJSON *parse_json_file(const char *path) {
+    FILE *file = fopen(path, "r");
+    if (!file) {
+        log_error("Cannot open JSON file %s: %s", path, strerror(errno));
+        return NULL;
+    }
+
+    char *buffer = NULL;
+    size_t capacity = 0;
+    cJSON *root = NULL;
+    // JSON text contains no literal NUL. Read the entire document up to EOF.
+    ssize_t length = getdelim(&buffer, &capacity, '\0', file);
+    if (ferror(file) || (length < 0 && !feof(file))) {
+        log_error("Cannot read JSON file %s: %s", path, strerror(errno));
+    } else if (length <= 0 || !feof(file) || !(root = cJSON_Parse(buffer))) {
+        log_error("Invalid JSON file: %s", path);
+    }
+
+    free(buffer);
+    fclose(file);
+    return root;
+}
 
 /**
  * @brief Parse a JSON string to an uintmax_t value with auto base detection.

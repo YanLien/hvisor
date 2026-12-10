@@ -13,6 +13,9 @@
 extern "C" {
 #endif
 
+/* Read and parse a configuration file. The caller owns the returned tree. */
+cJSON *parse_json_file(const char *path);
+
 /**
  * @brief Parse a JSON item to a size_t value.
  *

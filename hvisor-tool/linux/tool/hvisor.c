@@ -716,28 +716,10 @@ static int zone_apply_dynamic_ecam(int fd, zone_config_t *config) {
 
 static int zone_start_from_json(const char *json_config_path,
                                 zone_config_t *config) {
-    cJSON *root = NULL;
     struct boot_mode boot_mode;
-
-    FILE *file = fopen(json_config_path, "r");
-    if (file == NULL) {
-        log_error("Error opening json file: %s", json_config_path);
-        exit(1);
-    }
-    fseek(file, 0, SEEK_END);
-    long file_size = ftell(file);
-    fseek(file, 0, SEEK_SET);
-    char *buffer = malloc(file_size + 1);
-    if (fread(buffer, 1, file_size, file) == 0) {
-        log_error("Error reading json file: %s", json_config_path);
-        fclose(file);
-        goto err_out;
-    }
-    fclose(file);
-    buffer[file_size] = '\0';
-
-    // parse JSON
-    root = SAFE_CJSON_PARSE(buffer);
+    cJSON *root = parse_json_file(json_config_path);
+    if (!root)
+        return -1;
     cJSON *zone_id_json = SAFE_CJSON_GET_OBJECT_ITEM(root, "zone_id");
     cJSON *cpus_json = SAFE_CJSON_GET_OBJECT_ITEM(root, "cpus");
     cJSON *name_json = SAFE_CJSON_GET_OBJECT_ITEM(root, "name");
@@ -962,15 +944,12 @@ static int zone_start_from_json(const char *json_config_path,
     if (parse_pci_config(root, config))
         goto err_out;
 
-    if (root)
-        cJSON_Delete(root);
-    if (buffer)
-        free(buffer);
+    cJSON_Delete(root);
 
     int fd = open_dev();
     if (fd < 0) {
         perror("zone_start: open hvisor failed");
-        goto err_out;
+        return -1;
     }
 
     if (zone_apply_dynamic_ecam(fd, config) != 0) {
@@ -996,10 +975,7 @@ static int zone_start_from_json(const char *json_config_path,
 
     return err;
 err_out:
-    if (root)
-        cJSON_Delete(root);
-    if (buffer)
-        free(buffer);
+    cJSON_Delete(root);
     return -1;
 }
 
