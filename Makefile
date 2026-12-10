@@ -202,14 +202,18 @@ disa:
 	readelf -a $(hvisor_elf) > hvisor-elf.txt
 	rust-objdump --disassemble --source --line-numbers $(hvisor_elf) > hvisor.asm
 
-run: all
+.PHONY: check-qemu
+check-qemu:
+	$(if $(strip $(QEMU)),,$(error No QEMU command configured for $(ARCH)/$(BOARD)))
+
+run: check-qemu all
 	$(QEMU) $(QEMU_ARGS)
 
-ci-run: all
+ci-run: check-qemu all
 	@mkdir -p "$(CURDIR)/.qemu"
 	$(MAKE) run QEMU_ARGS+='$(subst -nographic,-display none,$(filter-out -s -S -serial mon:stdio,$(QEMU_ARGS))) -monitor none -chardev socket,id=char0,path=$(CURDIR)/.qemu/qemu.sock,server=on,wait=off -serial chardev:char0'
 
-gdb: all
+gdb: check-qemu all
 	$(QEMU) $(QEMU_ARGS) -s -S
 
 show-features:
