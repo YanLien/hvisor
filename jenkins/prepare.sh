@@ -20,7 +20,7 @@ SCRIPTS_DIR="${PLATFORM_DIR}/scripts"
 VIRTDISK_DIR="${IMAGE_DIR}/virtdisk"
 
 ROOTFS_DIR="${VIRTDISK_DIR}/rootfs"
-ROOTFS_IMG=""
+ROOTFS_IMG="${VIRTDISK_DIR}/rootfs1.ext4"
 ZONE1_DTB="${IMAGE_DIR}/dts/zone1-linux.dtb"
 ZONE1_DTS_DIR="${IMAGE_DIR}/dts"
 ZONE1_BOOT_SCRIPT="${SCRIPTS_DIR}/boot_zone1.sh"
@@ -52,21 +52,11 @@ case "${ARCH}" in
 esac
 
 if [ "${ARCH}" = "x86_64" ]; then
+    ROOTFS_IMG="${VIRTDISK_DIR}/rootfs1.img"
     JUMP=${IMAGE_DIR}/bootloader/out/boot.bin
 fi
 
 mkdir -p "${ROOTFS_DIR}"
-
-if [ -f "${VIRTDISK_DIR}/rootfs1.ext4" ]; then
-    ROOTFS_IMG="${VIRTDISK_DIR}/rootfs1.ext4"
-elif [ -f "${VIRTDISK_DIR}/rootfs1.img" ]; then
-    ROOTFS_IMG="${VIRTDISK_DIR}/rootfs1.img"
-fi
-
-if [ -z "${ROOTFS_IMG}" ]; then
-    echo "error: rootfs image not found: ${VIRTDISK_DIR}/rootfs1.ext4 or ${VIRTDISK_DIR}/rootfs1.img"
-    exit 1
-fi
 
 if [ ! -f "${ROOTFS_IMG}" ]; then
     echo "error: rootfs image not found: ${ROOTFS_IMG}"
