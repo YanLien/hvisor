@@ -10,6 +10,7 @@
  */
 #include "ivc.h"
 #include <assert.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -35,6 +36,7 @@ static int open_dev() {
 int main(int argc, char *argv[]) {
     printf("ivc_demo: starting\n");
     int fd, is_send = 0, ret;
+    int status = EXIT_FAILURE;
     void *tb_virt;
     unsigned long long offset;
 
@@ -71,29 +73,39 @@ int main(int argc, char *argv[]) {
         strcpy((char *)out, msg);
         tb->ipi_invoke = 1;
         printf("ivc_demo: zone0 sent: %s\n", (char *)out);
-        ret = poll(&pfd, 1, -1);
-        if (pfd.revents & POLLIN)
-            printf("ivc_demo: zone0 received: %s\n", in);
-        else
-            printf("ivc_demo: zone0 poll failed, ret is %d\n", ret);
     } else {
         in = mmap(NULL, tb->out_sec_size, PROT_READ, MAP_SHARED, fd, offset);
         offset += tb->out_sec_size;
         out = mmap(NULL, tb->out_sec_size, PROT_READ | PROT_WRITE, MAP_SHARED,
                    fd, offset);
+    }
+
+    do {
         ret = poll(&pfd, 1, -1);
-        if (pfd.revents & POLLIN)
-            printf("ivc_demo: zone1 received: %s\n", in);
-        else
-            printf("ivc_demo: zone1 poll failed, ret is %d\n", ret);
+    } while (ret < 0 && errno == EINTR);
+    if (ret < 0) {
+        perror("ivc_demo: poll");
+        goto out;
+    }
+    if (!(pfd.revents & POLLIN)) {
+        fprintf(stderr, "ivc_demo: no peer notification (revents=%#x)\n",
+                (unsigned int)pfd.revents);
+        goto out;
+    }
+
+    printf("ivc_demo: zone%d received: %s\n", is_send ? 0 : 1, in);
+    if (!is_send) {
         strcpy((char *)out, "I'm zone1. hello zone0! ");
         tb->ipi_invoke = 0;
         printf("ivc_demo: zone1 sent: %s\n", (char *)out);
     }
 
+    status = EXIT_SUCCESS;
+
+out:
     close(fd);
     munmap((void *)in, tb->out_sec_size);
     munmap((void *)out, tb->rw_sec_size);
     munmap(tb_virt, 0x1000);
-    return 0;
+    return status;
 }
