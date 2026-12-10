@@ -1,10 +1,13 @@
+# Prefer Kconfig-safe metadata, falling back to the older KEY=value form.
+config_value = { grep -m1 '^\# $(1)=.' .config || grep -m1 '^$(1)=' .config; } 2>/dev/null | cut -d= -f2-
+
 # Defaults come from .config when present; explicit BID/ARCH/BOARD still win.
-ARCH ?= $(shell grep -m1 'ARCH=' .config 2>/dev/null | cut -d= -f2-)
+ARCH ?= $(shell $(call config_value,ARCH))
 LOG ?= info
 STATS ?= off
 PORT ?= 2333
 MODE ?= release
-BOARD ?= $(shell grep -m1 'BOARD=' .config 2>/dev/null | cut -d= -f2-)
+BOARD ?= $(shell $(call config_value,BOARD))
 BID ?=
 ptest ?=
 
@@ -137,10 +140,8 @@ kconfig_venv:
 ensure_config:
 	@CONFIG_ARCH=; CONFIG_BOARD=; \
 	if [ -f .config ]; then \
-		CONFIG_ARCH=$$(grep '^# ARCH=' .config 2>/dev/null | head -1 | sed 's/^# ARCH=//'); \
-		[ -n "$$CONFIG_ARCH" ] || CONFIG_ARCH=$$(grep '^ARCH=' .config | head -1 | cut -d'=' -f2); \
-		CONFIG_BOARD=$$(grep '^# BOARD=' .config 2>/dev/null | head -1 | sed 's/^# BOARD=//'); \
-		[ -n "$$CONFIG_BOARD" ] || CONFIG_BOARD=$$(grep '^BOARD=' .config | head -1 | cut -d'=' -f2); \
+		CONFIG_ARCH=$$($(call config_value,ARCH)); \
+		CONFIG_BOARD=$$($(call config_value,BOARD)); \
 	fi; \
 	if [ ! -f .config ]; then \
 		echo "$(COLOR_YELLOW)No .config; running defconfig for $(ARCH)/$(BOARD)$(COLOR_RESET)"; \
@@ -178,15 +179,15 @@ check-hv-mem-overlap: $(hvisor_bin) platform/$(ARCH)/$(BOARD)/board.rs
 vscode: kconfig_venv
 	@test -f .config || { echo "ERROR: missing .config; run 'make defconfig' first" >&2; exit 1; }
 	@if [ -n "$(BID)" ]; then \
-		cfg_bid=$$(sed -n 's/^# BID=//p' .config | head -1); \
+		cfg_bid=$$($(call config_value,BID)); \
 		[ "$$cfg_bid" = "$(BID)" ] || { echo "ERROR: BID=$(BID) does not match .config ($$cfg_bid); run make defconfig first" >&2; exit 1; }; \
 	fi
 	@if [ -n "$(filter command line environment,$(origin ARCH))" ]; then \
-		cfg_arch=$$(sed -n 's/^# ARCH=//p' .config | head -1); \
+		cfg_arch=$$($(call config_value,ARCH)); \
 		[ "$(ARCH)" = "$$cfg_arch" ] || { echo "ERROR: ARCH=$(ARCH) does not match .config ($$cfg_arch); run make defconfig first" >&2; exit 1; }; \
 	fi
 	@if [ -n "$(filter command line environment,$(origin BOARD))" ]; then \
-		cfg_board=$$(sed -n 's/^# BOARD=//p' .config | head -1); \
+		cfg_board=$$($(call config_value,BOARD)); \
 		[ "$(BOARD)" = "$$cfg_board" ] || { echo "ERROR: BOARD=$(BOARD) does not match .config ($$cfg_board); run make defconfig first" >&2; exit 1; }; \
 	fi
 	@printf "$(COLOR_GREEN)$(COLOR_BOLD)generating .vscode/settings.json...$(COLOR_RESET)\n"
