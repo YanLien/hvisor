@@ -337,10 +337,11 @@ ptest-check:
 		exit 1; \
 	fi
 
+.PHONY: dtb
 dtb:
-	@echo "building device tree at platform/$(ARCH)/$(BOARD)/image/dts"
-	@if [ ! -d "platform/$(ARCH)/$(BOARD)/image/dts" ]; then echo "ERROR: dts directory not found"; exit 1; fi
-	make -C platform/$(ARCH)/$(BOARD)/image/dts
+	@echo "building device tree at $(image_dir)/dts"
+	@if [ ! -d "$(image_dir)/dts" ]; then echo "ERROR: dts directory not found"; exit 1; fi
+	$(MAKE) -C "$(image_dir)/dts"
 
 clean:
 	cargo clean

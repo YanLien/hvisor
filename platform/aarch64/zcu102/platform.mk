@@ -62,10 +62,6 @@ endif
 HVISOR_TMP_PATH = $(shell readlink -f $(hvisor_bin).tmp)
 GCC_OBJCOPY = aarch64-linux-gnu-objcopy
 
-.PHONY: dtb
-dtb:
-	make -C $(image_dir)/dts
-
 .PHONY: gen-fit
 gen-fit: $(hvisor_bin) dtb
 	@if [ ! -f $(image_dir)/its/fitImage.its ]; then \
