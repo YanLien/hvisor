@@ -26,9 +26,9 @@
    Enter the commands in [boot.txt](boot.txt) to load hvisor and the zone0
    kernel and DTB. The final `bootm` command starts hvisor, which then starts
    zone0.
-4. After zone0 has booted, follow the commands in
-   [scripts/boot_zone1.sh](scripts/boot_zone1.sh) to load `hvisor.ko`, start the
-   virtio backend, and start zone1.
+4. In a root shell in zone0, run `./boot_zone1.sh` from the directory
+   prepared in step 2. Once it returns successfully, use `./hvisor zone list`
+   to check the status of zone1.
 5. Run `screen /dev/pts/0` in zone0 to connect to the zone1 serial console.
 
 > **Note:** SD-card support requires the MPXY extension introduced by SBI 3.0
