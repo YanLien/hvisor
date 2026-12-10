@@ -47,47 +47,27 @@ if [ "$testcase_file_list_len" -ne "$testresult_file_list_len" ]; then
 fi
 
 fail_count=0
-# Loop through the file lists
+statuses=()
 for ((i = 0; i < testcase_file_list_len; i++)); do
-    # Get the ith filename from the lists
-    testcase_file=${testcase_file_list[i]}
-    testresult_file=${testresult_file_list[i]}
-    testcase_name=${testcase_name_list[i]}
-
-    # Send the diff command and wait for it to complete
-    diff "$testcase_file" "$testresult_file"
-    exit_status=$?
-
-    # Output the result based on the exit status
-    if [ "$exit_status" -eq 0 ]; then
-        echo "$testcase_name $testresult_file PASS" >> ./result.txt
+    if diff "${testcase_file_list[i]}" "${testresult_file_list[i]}"; then
+        statuses+=(PASS)
     else
-        fail_count=$((fail_count+1))  # Increment fail_count
-        echo "$testcase_name $testresult_file FAIL" >> ./result.txt
+        statuses+=(FAIL)
+        fail_count=$((fail_count + 1))
     fi
 done
 
+for i in "${!statuses[@]}"; do
+    printf '%s %s %s\n' "${testcase_name_list[i]}" "${testresult_file_list[i]}" "${statuses[i]}"
+done
 
-cat ./result.txt
-# Format the output file content
 printf "\n%-17s | %-40s | %s\n" "test name" "test result file" "result"
-# Read the file content
-while IFS= read -r line; do
-    # Use regex to extract the test case name and result
-    if [[ $line =~ ([^[:space:]]+)\ +(.*)\ +([A-Z]+)$ ]]; then
-        testname=${BASH_REMATCH[1]}
-        testcase=${BASH_REMATCH[2]}
-        result=${BASH_REMATCH[3]}
-        
-        # Format the output
-        printf "%-17s | %-40s | %s\n" "$testname" "$testcase" "$result"
-    fi
-done < "./result.txt"
+for i in "${!statuses[@]}"; do
+    printf "%-17s | %-40s | %s\n" "${testcase_name_list[i]}" "${testresult_file_list[i]}" "${statuses[i]}"
+done
 printf "\n"
 
-# Delete the generated files
-rm -v $TESTRESULT_DIR/test_*.txt
-rm -v ./result.txt
+rm -v "$TESTRESULT_DIR"/test_*.txt
 
 # Check if failcount is greater than 0
 if [ "$fail_count" -gt 0 ]; then
