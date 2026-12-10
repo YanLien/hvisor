@@ -727,17 +727,18 @@ static int zone_start_from_json(const char *json_config_path,
     fseek(file, 0, SEEK_END);
     long file_size = ftell(file);
     fseek(file, 0, SEEK_SET);
-    char *buffer = malloc(file_size + 1);
-    if (fread(buffer, 1, file_size, file) == 0) {
+    char *buffer = file_size > 0 ? malloc((size_t)file_size) : NULL;
+    if (!buffer || fread(buffer, 1, file_size, file) != (size_t)file_size) {
         log_error("Error reading json file: %s", json_config_path);
         fclose(file);
         goto err_out;
     }
     fclose(file);
-    buffer[file_size] = '\0';
 
     // parse JSON
-    root = SAFE_CJSON_PARSE(buffer);
+    root = SAFE_CJSON_PARSE(buffer, (size_t)file_size);
+    if (!root)
+        goto err_out;
     cJSON *zone_id_json = SAFE_CJSON_GET_OBJECT_ITEM(root, "zone_id");
     cJSON *cpus_json = SAFE_CJSON_GET_OBJECT_ITEM(root, "cpus");
     cJSON *name_json = SAFE_CJSON_GET_OBJECT_ITEM(root, "name");

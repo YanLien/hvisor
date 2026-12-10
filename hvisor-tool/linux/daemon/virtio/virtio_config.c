@@ -264,8 +264,7 @@ int virtio_start_from_json(char *json_path) {
     char *buffer = read_file(json_path, &file_size);
     if (!buffer)
         return -1;
-    buffer[file_size] = '\0';
-    cJSON *root = SAFE_CJSON_PARSE(buffer);
+    cJSON *root = SAFE_CJSON_PARSE(buffer, file_size);
     VirtioConfig config;
     int err = -1;
     if (!root)

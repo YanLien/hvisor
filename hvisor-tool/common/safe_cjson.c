@@ -54,11 +54,22 @@ cJSON *__safe_cJSON_GetArrayItem(const char *filename, int line,
     return cJSON_GetArrayItem(array, index);
 }
 
-cJSON *__safe_cJSON_Parse(const char *filename, int line, const char *value) {
-    cJSON *obj = cJSON_Parse(value);
+cJSON *__safe_cJSON_Parse(const char *filename, int line, const char *value,
+                          size_t length) {
+    const char *end;
+    cJSON *obj = cJSON_ParseWithLengthOpts(value, length, &end, 0);
     if (!obj) {
         log_warn("%s:%d - [cJSON_Parse] Failed to parse JSON file", filename,
                  line);
+        return NULL;
+    }
+    for (; end < value + length; end++) {
+        if (*end != ' ' && *end != '\t' && *end != '\r' && *end != '\n') {
+            log_warn("%s:%d - Unexpected content after JSON value", filename,
+                     line);
+            cJSON_Delete(obj);
+            return NULL;
+        }
     }
     return obj;
 }

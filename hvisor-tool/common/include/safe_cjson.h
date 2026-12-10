@@ -20,7 +20,8 @@ int __safe_cJSON_GetArraySize(const char *filename, int line,
                               const cJSON *array);
 cJSON *__safe_cJSON_GetArrayItem(const char *filename, int line,
                                  const cJSON *array, int index);
-cJSON *__safe_cJSON_Parse(const char *filename, int line, const char *value);
+cJSON *__safe_cJSON_Parse(const char *filename, int line, const char *value,
+                          size_t length);
 void __safe_cJSON_Delete(const char *filename, int line, cJSON *object);
 
 #define SAFE_CJSON_GET_OBJECT_ITEM(object, key)                                \
@@ -29,7 +30,8 @@ void __safe_cJSON_Delete(const char *filename, int line, cJSON *object);
     __safe_cJSON_GetArraySize(__FILE__, __LINE__, array)
 #define SAFE_CJSON_GET_ARRAY_ITEM(array, index)                                \
     __safe_cJSON_GetArrayItem(__FILE__, __LINE__, array, index)
-#define SAFE_CJSON_PARSE(value) __safe_cJSON_Parse(__FILE__, __LINE__, value)
+#define SAFE_CJSON_PARSE(value, length)                                        \
+    __safe_cJSON_Parse(__FILE__, __LINE__, value, length)
 #define SAFE_CJSON_DELETE(object)                                              \
     __safe_cJSON_Delete(__FILE__, __LINE__, object)
 
