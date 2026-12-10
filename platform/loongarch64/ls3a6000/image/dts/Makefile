@@ -3,7 +3,8 @@ DTB_FILES := $(DTS_FILES:.dts=.dtb)
 
 all: $(DTB_FILES)
 
-%.dts.1: %.dts
+.INTERMEDIATE: $(DTS_FILES:=.1)
+$(DTS_FILES:=.1): %.dts.1: %.dts include/loongson-3a5000.dtsi include/irq.h
 # preprocess all includes into a single dts with suffix .1
 	cpp -I include -nostdinc -E -x assembler-with-cpp $< > $@
 
