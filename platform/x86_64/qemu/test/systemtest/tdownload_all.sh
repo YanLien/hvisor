@@ -44,34 +44,36 @@ check_dependencies() {
 }
 
 # Download function with progress display
-download_file() {
-  local url="$1"
-  local output="$2"
-  local retries=0
+download_file() (
+  local url="$1" output="$2" stage
+  stage=$(mktemp -d "${output}.XXXXXXXX") || return 1
+  trap 'rm -rf "$stage"' EXIT
 
-  while [ $retries -lt $MAX_RETRIES ]; do
-    if [ -f "$output" ]; then
-      local current_size=$(stat -c%s "$output" 2>/dev/null || echo 0)
-      if command -v curl >/dev/null 2>&1; then
-        curl -C - -# -L --retry 2 --max-time $TIMEOUT -o "$output" "$url" && return 0
-      elif command -v wget >/dev/null 2>&1; then
-        wget -c -q --show-progress --tries=2 --timeout=$TIMEOUT -O "$output" "$url" && return 0
-      fi
-    else
-      if command -v curl >/dev/null 2>&1; then
-        curl -# -L --retry 2 --max-time $TIMEOUT -o "$output" "$url" && return 0
-      elif command -v wget >/dev/null 2>&1; then
-        wget -q --show-progress --tries=2 --timeout=$TIMEOUT -O "$output" "$url" && return 0
-      fi
+  local -a download
+  if command -v curl >/dev/null 2>&1; then
+    download=(curl --fail -# -L --retry 2 --max-time "$TIMEOUT" -o "$stage/image")
+  else
+    download=(wget -q --show-progress --tries=2 --timeout="$TIMEOUT" -O "$stage/image")
+  fi
+
+  for ((attempt = 1; attempt <= MAX_RETRIES; attempt++)); do
+    if "${download[@]}" "$url" && [ -s "$stage/image" ]; then
+      mv -T "$stage/image" "$output"
+      return $?
     fi
 
-    ((retries++))
-    echo -e "${YELLOW}Retry ($retries/$MAX_RETRIES): $output${NC}"
-    sleep 2
+    if ((attempt < MAX_RETRIES)); then
+      echo -e "${YELLOW}Retry ($attempt/$MAX_RETRIES): $output${NC}"
+      sleep 2
+    fi
   done
 
   echo -e "${RED}Download failed: $url${NC}"
   return 1
+)
+
+has_image() {
+  [ -f "$1" ] && [ -s "$1" ]
 }
 
 # Main process
@@ -79,7 +81,7 @@ main() {
   check_dependencies
 
   # Check if final files exist
-  if [ -f "$ROOTFS_FILE" ] && [ -f "$SETUP_FILE" ] && [ -f "$VMLINUX_FILE" ]; then
+  if [ -f "$ROOTFS_FILE" ] && has_image "$SETUP_FILE" && has_image "$VMLINUX_FILE"; then
     echo -e "${GREEN}All files already exist:\n- setup.bin: $SETUP_FILE\n- vmlinux.bin: $VMLINUX_FILE\n- rootfs file: $ROOTFS_FILE${NC}"
     exit 0
   fi
@@ -95,7 +97,7 @@ main() {
     exit 1
   }
 
-  if [ -f "$SETUP_FILE" ]; then
+  if has_image "$SETUP_FILE"; then
     echo -e "${GREEN}setup.bin already exists: $SETUP_FILE${NC}"
   else
     echo -e "${GREEN}SETUP_URL: $SETUP_URL${NC}"
@@ -112,7 +114,7 @@ main() {
     exit 1
   }
 
-  if [ -f "$VMLINUX_FILE" ]; then
+  if has_image "$VMLINUX_FILE"; then
     echo -e "${GREEN}vmlinux.bin already exists: $VMLINUX_FILE${NC}"
   else
     echo -e "${GREEN}VMLINUX_URL: $VMLINUX_URL${NC}"
