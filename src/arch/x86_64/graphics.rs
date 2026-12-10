@@ -216,21 +216,20 @@ fn fb_putchar_new_line(bg: u32) {
     }*/
 }
 
-pub fn fb_putchar(ch: u8, fg: u32, bg: u32) {
-    match ch as char {
-        '\r' => {}
+fn fb_write_char(ch: char, fg: u32, bg: u32) {
+    match ch {
+        '\r' => FRAMEBUFFER_INFO.get().unwrap().lock().cursor_x = 0,
         '\n' => fb_putchar_new_line(bg),
         _ => fb_putchar_internal(ch as _, fg, bg),
     }
 }
 
+pub fn fb_putchar(ch: u8, fg: u32, bg: u32) {
+    fb_write_char(char::from(ch), fg, bg);
+}
+
 pub fn fb_putstr(s: &str, fg: u32) {
     for c in s.chars() {
-        match c {
-            '\n' => {
-                fb_putchar_new_line(0x0);
-            }
-            _ => fb_putchar_internal(c as _, fg, 0x0),
-        }
+        fb_write_char(c, fg, 0);
     }
 }
