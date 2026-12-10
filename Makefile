@@ -115,12 +115,16 @@ all: ensure_config gen_cargo_config $(hvisor_bin) check-hv-mem-overlap
 	@printf "%-10s %s\n" "RUSTC_TARGET    =" "$(COLOR_BOLD)$(RUSTC_TARGET)$(COLOR_RESET)"
 	@printf "%-10s %s\n" "BUILD_PATH      =" "$(COLOR_BOLD)$(build_path)$(COLOR_RESET)"
 	@printf "%-10s %s\n" "HVISON_BIN_SIZE =" "$(COLOR_BOLD)$(shell du -h $(hvisor_bin) | cut -f1)$(COLOR_RESET)"
-	@start_addr=$$($(NM) $(hvisor_elf) | grep skernel | awk '{print $$1}'); \
-	 end_addr=$$($(NM) $(hvisor_elf) | grep __hv_end | awk '{print $$1}'); \
-	 size=$$(echo "obase=16; ibase=16; $$(echo $$end_addr | tr 'a-z' 'A-Z') - $$(echo $$start_addr | tr 'a-z' 'A-Z')" | bc | tr 'A-Z' 'a-z'); \
-	 printf "%-10s %s\n" "START_ADDR      =" "$(COLOR_BOLD)0x$$start_addr$(COLOR_RESET)"; \
-	 printf "%-10s %s\n" "MEM_SIZE        =" "$(COLOR_BOLD)0x$$size$(COLOR_RESET)"; \
-	 printf "%-10s %s\n" "END_ADDR        =" "$(COLOR_BOLD)0x$$end_addr$(COLOR_RESET)"
+	@set -e; symbols=$$($(NM) --defined-only "$(hvisor_elf)"); \
+	 start_addr=$$(printf '%s\n' "$$symbols" | awk '$$3 == "skernel" { print "0x" $$1; exit }'); \
+	 end_addr=$$(printf '%s\n' "$$symbols" | awk '$$3 == "__hv_end" { print "0x" $$1; exit }'); \
+	 size=unavailable; \
+	 if [ -n "$$start_addr" ] && [ -n "$$end_addr" ]; then \
+	     size=$$(python3 -c 'import sys; print(hex(int(sys.argv[2], 16) - int(sys.argv[1], 16)))' "$$start_addr" "$$end_addr"); \
+	 fi; \
+	 printf "%-10s %s\n" "START_ADDR      =" "$(COLOR_BOLD)$${start_addr:-unavailable}$(COLOR_RESET)"; \
+	 printf "%-10s %s\n" "MEM_SIZE        =" "$(COLOR_BOLD)$$size$(COLOR_RESET)"; \
+	 printf "%-10s %s\n" "END_ADDR        =" "$(COLOR_BOLD)$${end_addr:-unavailable}$(COLOR_RESET)"
 	@printf "%-10s %s\n" "BUILD TIME      =" "$(COLOR_BOLD)$(shell date)$(COLOR_RESET)"
 	@printf "\n"
 	@printf "$(COLOR_GREEN)$(COLOR_BOLD)hvisor build success!$(COLOR_RESET)\n"
