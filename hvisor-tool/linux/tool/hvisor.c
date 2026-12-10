@@ -163,7 +163,7 @@ __u64 load_image_to_memory(const char *path, __u64 load_paddr) {
  */
 static int parse_modules(const cJSON *const modules_json) {
     // if not configured, just info it and return success
-    if (modules_json == NULL || !cJSON_IsArray(modules_json)) {
+    if (modules_json == NULL) {
         log_info("No additional modules configured, skip loading.");
         return 0;
     }
@@ -766,7 +766,10 @@ static int zone_start_from_json(const char *json_config_path,
     CHECK_JSON_NULL_ERR_OUT(entry_point_json, "entry_point")
     CHECK_JSON_NULL_ERR_OUT(interrupts_json, "interrupts")
     CHECK_JSON_NULL_ERR_OUT(ivc_configs_json, "ivc_configs")
-    // modules is an optional configuration, just skip it here
+    if (modules_json != NULL && !cJSON_IsArray(modules_json)) {
+        log_error("modules must be an array");
+        goto err_out;
+    }
 
     config->zone_id = zone_id_json->valueint;
 
