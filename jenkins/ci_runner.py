@@ -426,24 +426,27 @@ def asterinas_zone1_regression(cfg: dict[str, Any], term: Terminal | None) -> in
     _ = read_and_print_until_quiet(term, quiet_seconds=3.0, max_duration=30.0)
 
     regression_marker = "__HV_REGRESSION_RC_"
-    term.send_one_by_one(f"/test/run_regression_test.sh; echo {regression_marker}$?")
-    output = ""
+    offset = term.offset()
+    term.send_one_by_one(
+        f"/test/run_regression_test.sh; printf '\\n{regression_marker}%d\\n' $?"
+    )
+    status_line = re.compile(rf"(?m)^{regression_marker}([0-9]+)\r*\n")
     deadline = time.monotonic() + 900.0
     while time.monotonic() < deadline:
-        chunk = term.read_for(duration=2.0)
-        if not chunk:
-            continue
-        output += chunk
-        print(chunk, end="", flush=True)
-
-        rc_match = re.search(re.escape(regression_marker) + r"(\d+)", output)
-        if rc_match is not None and rc_match.group(1) != "0":
-            raise TerminalCommandError(
-                f"Asterinas regression exited with rc={rc_match.group(1)}"
-            )
-        if rc_match is not None and "All regression tests passed" in output:
+        output = term.tail_since(offset)
+        status = status_line.search(output)
+        if status:
             break
-    if "All regression tests passed" not in output:
+        time.sleep(0.5)
+    else:
+        raise TerminalTimeoutError(
+            "timed out waiting for the Asterinas regression exit status"
+        )
+
+    rc = int(status.group(1))
+    if rc != 0:
+        raise TerminalCommandError(f"Asterinas regression exited with rc={rc}")
+    if "All regression tests passed" not in output[: status.start()]:
         raise TerminalCommandError("Asterinas regression completion marker not found")
 
     # Ctrl-A d detaches from GNU screen; Ctrl-A Ctrl-A d is not a detach.
