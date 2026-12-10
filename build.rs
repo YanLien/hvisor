@@ -238,9 +238,9 @@ fn main() {
     // `linker.args` file. Keep the policy board-local; build.rs only forwards
     // the file's entries and contains no board list.
     let link_args = board_dir.join("linker.args");
-    println!("cargo:rerun-if-changed={}", link_args.display());
     println!("cargo:rerun-if-changed={}", board_dir.display());
     if link_args.is_file() {
+        println!("cargo:rerun-if-changed={}", link_args.display());
         let contents = fs::read_to_string(&link_args)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", link_args.display()));
         for line in contents.lines() {
