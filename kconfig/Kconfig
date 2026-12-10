@@ -148,25 +148,23 @@ endmenu
 
 menu "UART"
 
+choice
+	prompt "AArch64 console UART"
+	depends on ARCH_AARCH64
+
 config PL011
 	bool "PL011"
-	depends on ARCH_AARCH64
-	default n
 
 config IMX_UART
 	bool "iMX UART"
-	depends on ARCH_AARCH64
-	default n
 
 config XUARTPS
 	bool "XUARTPS"
-	depends on ARCH_AARCH64
-	default n
 
 config UART_16550
 	bool "UART_16550"
-	depends on ARCH_AARCH64
-	default n
+
+endchoice
 
 config UART16550A
 	bool "UART16550A"
