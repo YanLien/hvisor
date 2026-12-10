@@ -27,6 +27,7 @@ use core::{
     hint::spin_loop,
     mem::size_of,
     ptr::{read_volatile, write_volatile},
+    sync::atomic::{compiler_fence, Ordering},
     usize,
 };
 use dma_remap_reg::*;
@@ -346,8 +347,8 @@ impl Vtd {
     }
 
     fn issue_qi_request(&mut self, entry: DmarEntry) {
-        let mut qi_status: u32 = 0;
-        let qi_status_ptr = &qi_status as *const u32;
+        let mut qi_status = INV_STATUS_INCOMPLETED as u32;
+        let qi_status_ptr = &raw mut qi_status;
 
         unsafe {
             let mut invalidate_desc = &mut *((self.qi_queue_hpa + self.qi_tail) as *mut DmarEntry);
@@ -362,19 +363,20 @@ impl Vtd {
         }
         self.qi_tail = (self.qi_tail + QI_INV_ENTRY_SIZE) % INVALIDATION_QUEUE_SIZE;
 
-        qi_status = INV_STATUS_INCOMPLETED as u32;
+        compiler_fence(Ordering::Release);
         self.mmio_write_u32(DMAR_IQT_REG, self.qi_tail as _);
 
         let start_tick = current_time_nanos();
-        while (qi_status != INV_STATUS_COMPLETED as _) {
-            if (current_time_nanos() - start_tick > 1000000) {
-                error!("issue qi request failed!");
-                break;
+        let mut reported_delay = false;
+        // The wait descriptor writes to our stack. Its completion must precede return.
+        while unsafe { read_volatile(qi_status_ptr) } != INV_STATUS_COMPLETED as u32 {
+            if !reported_delay && current_time_nanos().wrapping_sub(start_tick) > 1_000_000 {
+                warn!("VT-d queued invalidation still pending after 1 ms");
+                reported_delay = true;
             }
-            unsafe {
-                asm!("pause", options(nostack, preserves_flags));
-            }
+            spin_loop();
         }
+        compiler_fence(Ordering::Acquire);
     }
 
     fn set_interrupt(&mut self) {
