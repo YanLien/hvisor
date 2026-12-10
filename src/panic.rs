@@ -19,12 +19,12 @@ use crate::tests::*;
 use core::panic::PanicInfo;
 
 #[panic_handler]
-
 fn on_panic(info: &PanicInfo) -> ! {
+    #[cfg(not(test))]
     error!("panic occurred: {:#?}", info);
     #[cfg(test)]
     {
-        error!("panic occurred when running cargo test, quitting qemu");
+        println!("Result: FAILED\n{}", info);
         crate::tests::quit_qemu(HvUnitTestResult::Failed);
     }
     loop {}
