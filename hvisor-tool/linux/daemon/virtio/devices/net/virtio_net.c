@@ -137,7 +137,9 @@ static void virtio_net_event_handler(int fd, int epoll_type, void *param) {
 
         // RX: all buffers are VRING_DESC_F_WRITE → in_iov
         // IFF_VNET_HDR: TAP writes [virtio_net_hdr | packet] directly
-        len = readv(net->tapfd, req.in_iov, req.in_count);
+        do {
+            len = readv(net->tapfd, req.in_iov, req.in_count);
+        } while (len < 0 && errno == EINTR);
 
         if (len < 0 && errno == EWOULDBLOCK) {
             // No more packets from tapfd, restore last_avail_idx.
@@ -221,7 +223,10 @@ static void virtq_tx_handle_one_request(VirtIODevice *vdev, VirtQueue *vq,
         req.out_iov[req.out_count].iov_len = 64 - packet_len;
         req.out_count++;
     }
-    ssize_t len = writev(net->tapfd, req.out_iov, req.out_count);
+    ssize_t len;
+    do {
+        len = writev(net->tapfd, req.out_iov, req.out_count);
+    } while (len < 0 && errno == EINTR);
     if (len < 0) {
         log_error("write tap failed, errno %d", errno);
     }
