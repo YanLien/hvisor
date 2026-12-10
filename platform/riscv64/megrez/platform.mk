@@ -14,4 +14,4 @@ $(hvisor_bin): elf
 	rm -rf $(hvisor_bin).tmp
 
 mkscr:
-	mkimage -A arm -T script -C none -n "Boot Script" -d $(BOOT_PATH)boot.txt $(BOOT_PATH)boot.scr
+	mkimage -A riscv -T script -C none -n "Boot Script" -d $(BOOT_PATH)boot.txt $(BOOT_PATH)boot.scr
