@@ -25,7 +25,6 @@ ZONE1_DTB="${IMAGE_DIR}/dts/zone1-linux.dtb"
 ZONE1_DTS_DIR="${IMAGE_DIR}/dts"
 ZONE1_BOOT_SCRIPT="${SCRIPTS_DIR}/boot_zone1.sh"
 ZONE1_ASTERINAS_BOOT_SCRIPT="${SCRIPTS_DIR}/boot_zone1_asterinas.sh"
-KERNEL_IMAGE=""
 
 # Asterinas CI artifacts follow the qemu_asterinas layout:
 #   image/kernel/aster-kernel-osdk-bin
@@ -37,13 +36,13 @@ ZONE1_DISK_SIZE_MB="${ZONE1_DISK_SIZE_MB:-512}"
 
 case "${ARCH}" in
     x86_64)
-        KERNEL_IMAGE="${KDIR}/arch/x86/boot/setup.bin ${KDIR}/arch/x86/boot/vmlinux.bin"
+        set -- "${KDIR}/arch/x86/boot/setup.bin" "${KDIR}/arch/x86/boot/vmlinux.bin"
         ;;
     aarch64)
-        KERNEL_IMAGE="${KDIR}/arch/arm64/boot/Image"
+        set -- "${KDIR}/arch/arm64/boot/Image"
         ;;
     riscv64)
-        KERNEL_IMAGE="${KDIR}/arch/riscv/boot/Image"
+        set -- "${KDIR}/arch/riscv/boot/Image"
         ;;
     *)
         echo "error: unsupported ARCH for kernel image selection: ${ARCH}"
@@ -88,9 +87,7 @@ echo "HVISOR_TOOL_PATH: ${HVISOR_TOOL_PATH}"
 cp "${HVISOR_TOOL_PATH}/output/hvisor" "${HVISOR_TOOL_PATH}/output/hvisor.ko" "${ROOTFS_DIR}/root/"
 cp "${CONFIGS_DIR}/"* "${ROOTFS_DIR}/root/"
 
-for kernel_image in ${KERNEL_IMAGE}; do
-    cp "${kernel_image}" "${ROOTFS_DIR}/root/"
-done
+cp "$@" "${ROOTFS_DIR}/root/"
 
 if [ "${ARCH}" = "x86_64" ]; then
     cp "${JUMP}" "${ROOTFS_DIR}/root/"
