@@ -17,23 +17,21 @@
 
 int boot_mode_parse(struct boot_mode *mode, struct cJSON *root) {
     *mode = (struct boot_mode){0};
-    if (boot_mode_is_multiboot2(root)) {
+    cJSON *protocol = cJSON_GetObjectItem(root, "boot_protocol");
+    if (protocol != NULL) {
+        if (!cJSON_IsString(protocol)) {
+            log_error("boot_protocol must be a string");
+            return -1;
+        }
+        if (strcmp(protocol->valuestring, "multiboot2") != 0) {
+            log_error("Unsupported boot_protocol: %s", protocol->valuestring);
+            return -1;
+        }
+        mode->kind = BOOT_MODE_MULTIBOOT2;
+    } else if (multiboot2_enabled(root)) {
         mode->kind = BOOT_MODE_MULTIBOOT2;
     }
     return 0;
-}
-
-int boot_mode_is_multiboot2(struct cJSON *root) {
-    cJSON *protocol = cJSON_GetObjectItem(root, "boot_protocol");
-    if (protocol != NULL && cJSON_IsString(protocol)) {
-        if (strcmp(protocol->valuestring, "multiboot2") == 0) {
-            return 1;
-        }
-        log_warn("Unsupported boot_protocol: %s", protocol->valuestring);
-        return 0;
-    }
-
-    return multiboot2_enabled(root);
 }
 
 int boot_mode_prepare_zone(struct boot_mode *mode, zone_config_t *config,

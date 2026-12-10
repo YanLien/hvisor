@@ -243,7 +243,11 @@ static int parse_modules(const cJSON *const modules_json) {
         goto err_out;                                                          \
     }
 
-static int parse_arch_config(cJSON *root, zone_config_t *config) {
+static int parse_arch_config(cJSON *root, zone_config_t *config,
+                             enum boot_mode_kind boot_kind) {
+#ifndef X86_64
+    (void)boot_kind;
+#endif
     cJSON *arch_config_json = SAFE_CJSON_GET_OBJECT_ITEM(root, "arch_config");
     CHECK_JSON_NULL(arch_config_json, "arch_config");
 
@@ -407,7 +411,7 @@ static int parse_arch_config(cJSON *root, zone_config_t *config) {
 #endif
 
 #ifdef X86_64
-    int multiboot_enabled = boot_mode_is_multiboot2(root);
+    int multiboot_enabled = boot_kind == BOOT_MODE_MULTIBOOT2;
 
     cJSON *ioapic_base_json =
         SAFE_CJSON_GET_OBJECT_ITEM(arch_config_json, "ioapic_base");
@@ -914,7 +918,8 @@ static int zone_start_from_json(const char *json_config_path,
         goto err_out;
     }
     // BOOT MODE SUPPORT: Check for a zone boot mode first
-    boot_mode_parse(&boot_mode, root);
+    if (boot_mode_parse(&boot_mode, root) != 0)
+        goto err_out;
 
     // Load kernel image to memory
     if (boot_mode.kind != BOOT_MODE_NONE) {
@@ -954,7 +959,7 @@ static int zone_start_from_json(const char *json_config_path,
 
 #ifndef LOONGARCH64
     // Parse architecture-specific configurations (interrupts for each platform)
-    if (parse_arch_config(root, config))
+    if (parse_arch_config(root, config, boot_mode.kind))
         goto err_out;
 
 #endif

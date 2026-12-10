@@ -28,7 +28,6 @@ struct boot_mode {
 };
 
 int boot_mode_parse(struct boot_mode *mode, struct cJSON *root);
-int boot_mode_is_multiboot2(struct cJSON *root);
 int boot_mode_prepare_zone(struct boot_mode *mode, zone_config_t *config,
                            struct cJSON *root);
 int boot_mode_apply(int fd, uint32_t zone_id, const struct boot_mode *mode);
