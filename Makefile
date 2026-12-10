@@ -168,10 +168,8 @@ gen_cargo_config:
 
 check-hv-mem-overlap: $(hvisor_bin) platform/$(ARCH)/$(BOARD)/board.rs
 	@printf "$(COLOR_GREEN)$(COLOR_BOLD)checking hvisor memory vs root zone regions...$(COLOR_RESET)\n"
-	@python3 tools/check_hv_mem_overlap.py $(hvisor_elf) platform/$(ARCH)/$(BOARD)/board.rs && \
-		printf "$(COLOR_GREEN)$(COLOR_BOLD)check passed!$(COLOR_RESET)\n" || \
-		(printf "$(COLOR_RED)$(COLOR_BOLD)OVERLAP DETECTED! See details above.$(COLOR_RESET)\n" && \
-		 false)
+	@python3 tools/check_hv_mem_overlap.py $(hvisor_elf) platform/$(ARCH)/$(BOARD)/board.rs
+	@printf "$(COLOR_GREEN)$(COLOR_BOLD)check passed!$(COLOR_RESET)\n"
 
 # Generate .vscode/settings.json from the existing .config only. Run
 # `make defconfig` first if .config is missing or belongs to another board.

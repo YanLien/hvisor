@@ -39,12 +39,11 @@ def _llvm_tool(name: str) -> str:
 
 def get_symbol_value(elf_path: str, symbol: str) -> Optional[int]:
     """Read a symbol value from the ELF using llvm-nm."""
-    result = subprocess.run(
+    output = subprocess.check_output(
         [_llvm_tool("llvm-nm"), elf_path],
-        capture_output=True,
         text=True,
     )
-    for line in result.stdout.splitlines():
+    for line in output.splitlines():
         parts = line.split()
         if len(parts) >= 3 and parts[2] == symbol:
             return int(parts[0], 16)
@@ -138,8 +137,12 @@ def main() -> int:
     board_rs_path = sys.argv[2]
 
     # Read hvisor memory range from ELF
-    skernel = get_symbol_value(elf_path, "skernel")
-    hv_end = get_symbol_value(elf_path, "__hv_end")
+    try:
+        skernel = get_symbol_value(elf_path, "skernel")
+        hv_end = get_symbol_value(elf_path, "__hv_end")
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"ERROR: could not read symbols from {elf_path}: {error}", file=sys.stderr)
+        return 1
 
     if skernel is None:
         print(
