@@ -177,7 +177,7 @@ impl ZoneInner {
             gpm: new_s2_memory_set(),
             mmio: Vec::new(),
             cpu_num: 0,
-            cpu_set: CpuSet::new(MAX_CPU_NUM as usize, 0),
+            cpu_set: CpuSet::new(MAX_CPU_NUM - 1, 0),
             guest_to_phys_cpu: [None; MAX_CPU_NUM],
             phys_to_guest_cpu: [None; MAX_CPU_NUM],
             irq_bitmap: [0; 1024 / 32],
@@ -941,6 +941,16 @@ pub fn this_zone_id() -> usize {
     this_zone().id()
 }
 
+fn validate_zone_cpus(cpus: &[u64]) -> HvResult {
+    if cpus.is_empty() {
+        return hv_result_err!(EINVAL, "a zone requires at least one CPU");
+    }
+    if let Some(cpu) = cpus.iter().find(|&&cpu| cpu >= MAX_CPU_NUM as u64) {
+        return hv_result_err!(EINVAL, format!("CPU {} exceeds the board CPU range", cpu));
+    }
+    Ok(())
+}
+
 pub fn zone_create(config: &HvZoneConfig) -> HvResult<Arc<Zone>> {
     // we create the new zone here
     // TODO: create Zone with cpu_set
@@ -953,12 +963,14 @@ pub fn zone_create(config: &HvZoneConfig) -> HvResult<Arc<Zone>> {
         );
     }
 
+    let cpus = config.cpus();
+    validate_zone_cpus(&cpus)?;
     let mut zone = Zone::new(zone_id, &config.name);
     zone.pt_init(config.memory_regions())?;
     zone.mmio_init(&config.arch_config);
 
     let mut cpu_num = 0;
-    for (guest_cpu, cpu_id) in config.cpus().iter().enumerate() {
+    for (guest_cpu, cpu_id) in cpus.iter().enumerate() {
         if let Some(existing_zone) = get_cpu_data(*cpu_id as _).zone.clone() {
             return hv_result_err!(
                 EBUSY,
@@ -1118,6 +1130,20 @@ pub fn zone_error() {
 
     zone.set_err();
     drop(zone);
+}
+
+#[test_case]
+fn test_zone_cpu_bounds() {
+    use crate::error::HvErrorNum::EINVAL;
+
+    let highest = MAX_CPU_NUM as u64 - 1;
+    assert!(validate_zone_cpus(&[highest]).is_ok());
+    assert_eq!(validate_zone_cpus(&[]).unwrap_err().num, EINVAL);
+    assert_eq!(
+        validate_zone_cpus(&[0, highest + 1]).unwrap_err().num,
+        EINVAL
+    );
+    assert_eq!(ZoneInner::new().cpu_set().max_cpu_id, highest as usize);
 }
 
 #[test_case]
