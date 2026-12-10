@@ -2,25 +2,27 @@
 
 set -e
 
-# first find hvisor src dir by searching for README.md
-# find in current dir and parent dir
-HVISOR_SRC_DIR=.
-while [ ! -f "$HVISOR_SRC_DIR/README.md" ]; do
-  if [ "$HVISOR_SRC_DIR" = "/" ]; then
-    echo "Error: Could not find hvisor source directory."
-    exit 1
-  fi
-  HVISOR_SRC_DIR="$HVISOR_SRC_DIR/.."
-done
-
-INPUT_FILE="$HVISOR_SRC_DIR/flash.img.partial"
+if [ "$#" -gt 0 ]; then
+  INPUT_FILE=$1
+else
+  # Find the default input in the source directory.
+  HVISOR_SRC_DIR=.
+  while [ ! -f "$HVISOR_SRC_DIR/README.md" ]; do
+    if [ "$HVISOR_SRC_DIR" = "/" ]; then
+      echo "Error: Could not find hvisor source directory."
+      exit 1
+    fi
+    HVISOR_SRC_DIR="$HVISOR_SRC_DIR/.."
+  done
+  INPUT_FILE="$HVISOR_SRC_DIR/flash.img.partial"
+fi
 
 if [ ! -f "$INPUT_FILE" ]; then
   echo "Error: File $INPUT_FILE does not exist."
   exit 1
 fi
 
-OUTPUT_FILE="flash.img"
+OUTPUT_FILE=${2:-flash.img}
 TARGET_SIZE=$((64 * 1024)) # 64MB is 64 * 1024KB
 
 CURRENT_SIZE=$(stat -c%s "$INPUT_FILE" 2>/dev/null || stat -f%z "$INPUT_FILE")

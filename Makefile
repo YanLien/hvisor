@@ -247,12 +247,15 @@ flash-img:
 	qemu-img create -f raw flash.img 64M
 
 download-test-img:
-# first check whether the file exists
-	@if [ ! -f "flash.img" ]; then echo "\nflash.img not found, downloading...\n" && \
-		wget https://github.com/enkerewpo/hvisor-uboot-env-img/releases/download/v20241227/flash.img.partial && \
-		./tools/extract.sh ; \
-	else echo "\nflash.img found\n"; \
-	fi
+	@set -e; \
+	if [ -f flash.img ]; then echo "flash.img found"; exit 0; fi; \
+	echo "flash.img not found, downloading..."; \
+	stage=$$(mktemp -d .flash-img.XXXXXXXX); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	wget -O "$$stage/flash.img.partial" https://github.com/enkerewpo/hvisor-uboot-env-img/releases/download/v20241227/flash.img.partial; \
+	./tools/extract.sh "$$stage/flash.img.partial" "$$stage/flash.img"; \
+	mv "$$stage/flash.img.partial" flash.img.partial; \
+	mv "$$stage/flash.img" flash.img
 
 test: test-pre ensure_config gen_cargo_config
 	cargo test $(build_args) -vv
