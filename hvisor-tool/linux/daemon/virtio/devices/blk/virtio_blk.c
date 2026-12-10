@@ -53,47 +53,40 @@
  * by the guest, hence write_barrier() in update_used_ring().
  */
 
-/**
- * VIRTIO_BLK_T_IN — read sectors from the backing file.
- *
- * Virtio descriptor layout: out_iov=[header], in_iov=[data…, status].
- *
- * @param fd    backing file descriptor
- * @param wlen  [out] bytes successfully read
- * @param iov   guest data buffers (device-writable in_iov)
- * @param cnt   number of iov entries
- * @param off   byte offset (= sector * 512)
- * @return      0 on success, errno on failure
- */
-static int blk_do_read(int fd, ssize_t *wlen, struct iovec *iov, int cnt,
-                       uint64_t off) {
-    ssize_t len = preadv(fd, iov, cnt, off);
-    log_debug("preadv, len=%zd, offset=%ld", len, off);
-    if (len < 0) {
-        log_error("preadv failed, errno=%d", errno);
-        return errno;
-    }
-    *wlen = len;
-    return 0;
-}
+// iov is the worker's per-request scratch array. For reads, read_len tracks
+// the bytes written to guest buffers, including progress before an error.
+static int blk_transfer(int fd, struct iovec *iov, int cnt, uint64_t off,
+                        ssize_t *read_len) {
+    while (cnt > 0) {
+        if (!iov->iov_len) {
+            iov++;
+            cnt--;
+            continue;
+        }
 
-/**
- * VIRTIO_BLK_T_OUT — write sectors to the backing file.
- *
- * Virtio descriptor layout: out_iov=[header, data…], in_iov=[status].
- *
- * @param fd   backing file descriptor
- * @param iov  guest data buffers (device-readable out_iov, excluding header)
- * @param cnt  number of iov entries
- * @param off  byte offset (= sector * 512)
- * @return     0 on success, errno on failure
- */
-static int blk_do_write(int fd, struct iovec *iov, int cnt, uint64_t off) {
-    ssize_t len = pwritev(fd, iov, cnt, off);
-    log_debug("pwritev, len=%zd, offset=%ld", len, off);
-    if (len < 0) {
-        log_error("pwritev failed, errno=%d", errno);
-        return errno;
+        ssize_t len = read_len ? preadv(fd, iov, cnt, off)
+                               : pwritev(fd, iov, cnt, off);
+        if (len < 0) {
+            if (errno == EINTR)
+                continue;
+            return errno;
+        }
+        if (len == 0)
+            return EIO;
+
+        if (read_len)
+            *read_len += len;
+        off += len;
+        size_t consumed = (size_t)len;
+        while (cnt > 0 && consumed >= iov->iov_len) {
+            consumed -= iov->iov_len;
+            iov++;
+            cnt--;
+        }
+        if (consumed) {
+            iov->iov_base = (char *)iov->iov_base + consumed;
+            iov->iov_len -= consumed;
+        }
     }
     return 0;
 }
@@ -143,7 +136,7 @@ static ssize_t blk_do_get_id(struct iovec *iov) {
  * @param st    pointer to the status byte in guest memory (may be NULL if
  *              the descriptor chain was malformed and no status byte exists)
  * @param err   0 for success, EOPNOTSUPP, or an errno value
- * @param wlen  data bytes transferred (0 for FLUSH, discard, or errors)
+ * @param wlen  data bytes written to guest buffers
  */
 static void blk_complete(VirtQueue *vq, uint16_t idx, uint8_t *st, int err,
                          ssize_t wlen) {
@@ -222,12 +215,12 @@ static void virtq_blk_handle_one_request(BlkDev *dev, VirtQueue *vq) {
 
     switch (hdr->type) {
     case VIRTIO_BLK_T_IN:
-        err = blk_do_read(dev->img_fd, &wlen, vreq.in_iov, vreq.in_count - 1,
-                          hdr->sector * SECTOR_BSIZE);
+        err = blk_transfer(dev->img_fd, vreq.in_iov, vreq.in_count - 1,
+                           hdr->sector * SECTOR_BSIZE, &wlen);
         break;
     case VIRTIO_BLK_T_OUT:
-        err = blk_do_write(dev->img_fd, &vreq.out_iov[1], vreq.out_count - 1,
-                           hdr->sector * SECTOR_BSIZE);
+        err = blk_transfer(dev->img_fd, &vreq.out_iov[1], vreq.out_count - 1,
+                           hdr->sector * SECTOR_BSIZE, NULL);
         break;
     case VIRTIO_BLK_T_FLUSH:
         err = blk_do_flush(dev->img_fd);
