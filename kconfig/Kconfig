@@ -132,6 +132,10 @@ config SIFIVE_CCACHE
 	depends on HYPERVISOR_V0_6
 	default n
 
+config PRINT_TIMESTAMP
+	bool "Print timestamp in logs"
+	default n
+
 endmenu
 
 menu "LoongArch platform"
@@ -280,9 +284,6 @@ config SPLIT_SCREEN
 	depends on GRAPHICS
 	default n
 
-config PRINT_TIMESTAMP
-	bool "Print timestamp in logs"
-	default n
 endmenu
 
 menu "Debug"
