@@ -70,8 +70,8 @@ pub fn font_init(psf: &'static [u8]) {
     // only support psf2
     assert!(psf_header.magic == PSF2_MAGIC);
 
-    let font_width_bytes = (psf_header.width + 7) / 8; // up align to 8bit
-    let font_width = font_width_bytes * 8;
+    let font_width = psf_header.width;
+    let font_width_bytes = font_width.div_ceil(8);
 
     // println!("{:#x?}", psf_header);
 
