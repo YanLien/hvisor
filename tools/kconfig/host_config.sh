@@ -122,6 +122,7 @@ cmd_vscode() {
 	"rust.target": "$TARGET",
 	"rust.all_targets": false,
 	"rust-analyzer.cargo.target": "$TARGET",
+	"rust-analyzer.cargo.allTargets": false,
 	"rust-analyzer.cargo.cfgs": $CFG_JSON
 }
 EOF
