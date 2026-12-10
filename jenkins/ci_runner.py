@@ -500,6 +500,9 @@ def load_runtime_config(args: argparse.Namespace) -> dict[str, Any]:
         raise SystemExit(f"no test cases configured for bid '{args.bid}'")
 
     cell_root = Path.cwd()
+    staging_dir = resolve_staging_dir(
+        str(deploy.get("staging_dir", "/home/light/ci_deploy")), arch, board
+    )
     hvisor_tool_path = os.environ.get("HVISOR_TOOL_PATH", "").strip()
     if not hvisor_tool_path:
         hvisor_tool_path = str((cell_root / "hvisor-tool").resolve())
@@ -549,11 +552,7 @@ def load_runtime_config(args: argparse.Namespace) -> dict[str, Any]:
         "ping_count": int(deploy.get("ping_count", 3)),
         "ssh_connect_timeout": int(deploy.get("ssh_connect_timeout", 60)),
         "pull_timeout": float(deploy.get("pull_timeout", 600.0)),
-        "staging_dir": resolve_staging_dir(
-            str(deploy.get("staging_dir", "/home/light/ci_deploy")),
-            arch,
-            board,
-        ),
+        "staging_dir": str(cell_root / staging_dir),
         "zone1_work_dir": str(deploy.get("zone1_work_dir", "/root")).strip() or "/root",
         "zone1_dtb": str(deploy.get("zone1_dtb", "")).strip(),
         "scp_tmp_dir": scp_tmp_dir,
