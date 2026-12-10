@@ -318,9 +318,7 @@ impl VirtUart16550a {
                 } else {
                     uart.lsr |=
                         (LineStatusFlags::XMIT_HOLD_REG_EMPTY | LineStatusFlags::XMIT_EMPTY).bits();
-                    if value != 0xff {
-                        console_putchar(value as u8);
-                    }
+                    console_putchar(value);
                 }
             }
             UartReg::INTR_ENABLE => {
