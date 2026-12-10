@@ -126,10 +126,7 @@ all: ensure_config gen_cargo_config $(hvisor_bin) check-hv-mem-overlap
 	@printf "$(COLOR_GREEN)$(COLOR_BOLD)hvisor build success!$(COLOR_RESET)\n"
 
 kconfig_venv:
-	@if [ ! -x $(kconfig_python) ]; then \
-		echo "$(COLOR_YELLOW)Creating tools/kconfig/.venv (kconfiglib)...$(COLOR_RESET)"; \
-		./tools/kconfig/bootstrap_venv.sh; \
-	fi
+	@./tools/kconfig/bootstrap_venv.sh
 
 # .config is the single source of truth for the effective ARCH/BOARD/BID.
 # Make ARCH/BOARD/BID express the requested selection; ensure_config
