@@ -192,6 +192,8 @@ impl Uart16550a {
 }
 
 pub struct VirtUart16550aUnlocked {
+    dll: u8,
+    dlm: u8,
     iir: u8,
     ier: u8,
     lcr: u8,
@@ -202,6 +204,8 @@ pub struct VirtUart16550aUnlocked {
 impl VirtUart16550aUnlocked {
     fn new() -> Self {
         Self {
+            dll: 1,
+            dlm: 0,
             iir: 0,
             ier: 0,
             lcr: 0,
@@ -260,7 +264,7 @@ impl VirtUart16550a {
         let ret = match port - self.base_port {
             UartReg::RCVR_BUFFER => {
                 if uart.lcr & LineControlFlags::DIVISOR_LATCH_ACCESS_BIT.bits() != 0 {
-                    1 // dll
+                    uart.dll
                 } else {
                     // read a byte from FIFO
                     if uart.fifo.is_empty() {
@@ -272,7 +276,7 @@ impl VirtUart16550a {
             }
             UartReg::INTR_ENABLE => {
                 if uart.lcr & LineControlFlags::DIVISOR_LATCH_ACCESS_BIT.bits() != 0 {
-                    0 // dlm
+                    uart.dlm
                 } else {
                     uart.ier
                 }
@@ -314,7 +318,7 @@ impl VirtUart16550a {
         match port - self.base_port {
             UartReg::XMIT_BUFFER => {
                 if uart.lcr & LineControlFlags::DIVISOR_LATCH_ACCESS_BIT.bits() != 0 {
-                    // dll
+                    uart.dll = value;
                 } else {
                     uart.lsr |=
                         (LineStatusFlags::XMIT_HOLD_REG_EMPTY | LineStatusFlags::XMIT_EMPTY).bits();
@@ -325,7 +329,7 @@ impl VirtUart16550a {
             }
             UartReg::INTR_ENABLE => {
                 if uart.lcr & LineControlFlags::DIVISOR_LATCH_ACCESS_BIT.bits() != 0 {
-                    // dlm
+                    uart.dlm = value;
                 } else {
                     // info!("ier: {:x}", uart.ier);
                     uart.ier = value & 0x0f;
