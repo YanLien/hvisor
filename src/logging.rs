@@ -25,14 +25,11 @@ struct Stdout;
 
 impl Write for Stdout {
     fn write_str(&mut self, s: &str) -> fmt::Result {
-        for c in s.chars() {
-            match c {
-                '\n' => {
-                    uart::console_putchar(b'\r');
-                    uart::console_putchar(b'\n');
-                }
-                _ => uart::console_putchar(c as u8),
+        for byte in s.bytes() {
+            if byte == b'\n' {
+                uart::console_putchar(b'\r');
             }
+            uart::console_putchar(byte);
         }
         Ok(())
     }
