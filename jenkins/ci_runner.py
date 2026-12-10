@@ -496,6 +496,10 @@ def load_runtime_config(args: argparse.Namespace) -> dict[str, Any]:
         raise SystemExit(
             f"incomplete config for bid '{args.bid}': tests.mode is required"
         )
+    if mode not in ("qemu", "board"):
+        raise SystemExit(
+            f"{args.bid}: unsupported tests.mode={mode!r} (expected qemu or board)"
+        )
     if not cases:
         raise SystemExit(f"no test cases configured for bid '{args.bid}'")
 
