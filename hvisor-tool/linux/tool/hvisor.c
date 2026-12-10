@@ -106,16 +106,11 @@ int open_dev() {
 
 __u64 load_buffer_to_memory(const void *buf, __u64 size, __u64 load_paddr) {
     int fd;
-    long page_size;
-    __u64 map_size;
     struct hvisor_load_image_args args;
 
     if (size == 0) {
         return 0;
     }
-
-    page_size = sysconf(_SC_PAGESIZE);
-    map_size = (size + page_size - 1) & ~((__u64)page_size - 1);
 
     fd = open_dev();
     args.user_buffer = (__u64)(uintptr_t)buf;
@@ -128,7 +123,7 @@ __u64 load_buffer_to_memory(const void *buf, __u64 size, __u64 load_paddr) {
     }
     close(fd);
 
-    return map_size;
+    return size;
 }
 
 static __u64 load_str_to_memory(const char *str, __u64 load_paddr) {
@@ -141,14 +136,11 @@ __u64 load_image_to_memory(const char *path, __u64 load_paddr) {
     if (strcmp(path, "null") == 0) {
         return 0;
     }
-    __u64 size;
-    __u64 map_size;
-    void *image_content;
-
-    image_content = read_file(path, (uint64_t *)&size);
-    map_size = load_buffer_to_memory(image_content, size, load_paddr);
+    uint64_t size;
+    void *image_content = read_file(path, &size);
+    load_buffer_to_memory(image_content, size, load_paddr);
     free(image_content);
-    return map_size;
+    return size;
 }
 
 /**
