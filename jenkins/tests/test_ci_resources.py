@@ -206,6 +206,33 @@ class ObservationTests(unittest.TestCase):
                 summarize_metrics(path.with_name("missing"), 3072, 5120)["samples"], 0
             )
 
+    def test_summary_counts_bad_records_and_keeps_surrounding_samples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "metrics.jsonl"
+            valid = {"effective_available_mib": 8000, "monotonic": 1}
+            invalid = [
+                b"\xff",
+                b'{"effective_available_mib": 8000}',
+                json.dumps({**valid, "cpu_busy_percent": "unknown"}).encode(),
+                json.dumps({**valid, "cgroup_events": []}).encode(),
+            ]
+            path.write_bytes(
+                b"\n".join(
+                    [
+                        json.dumps(valid).encode(),
+                        *invalid,
+                        json.dumps(
+                            {**valid, "effective_available_mib": 6000, "monotonic": 4}
+                        ).encode(),
+                    ]
+                )
+            )
+            report = summarize_metrics(path, 3072, 5120)
+            self.assertEqual(report["samples"], 2)
+            self.assertEqual(report["malformed_samples"], len(invalid))
+            self.assertEqual(report["observed_drop_mib"], 2000)
+            self.assertEqual(report["observed_seconds"], 3)
+
     def test_summary_preserves_observed_oom_even_if_later_sample_lacks_counter(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "metrics.jsonl"

@@ -327,6 +327,37 @@ def resource_incident(first: dict[str, Any], last: dict[str, Any]) -> str | None
     return None
 
 
+def parse_metrics_sample(line: bytes) -> dict[str, Any]:
+    row = json.loads(line.decode("utf-8"))
+    if not isinstance(row, dict):
+        raise TypeError("expected a metrics object")
+    for key in ("effective_available_mib", "monotonic"):
+        if row.get(key) is None:
+            raise ValueError(f"missing {key}")
+    for key in (
+        "effective_available_mib",
+        "swap_used_mib",
+        "cgroup_current_mib",
+        "jenkins_main_pid",
+        "jenkins_restarts",
+    ):
+        value = row.get(key)
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError(f"invalid {key}")
+    for key in ("monotonic", "cpu_busy_percent"):
+        value = row.get(key)
+        if value is not None and (
+            type(value) not in (int, float) or not math.isfinite(value)
+        ):
+            raise ValueError(f"invalid {key}")
+    events = row.get("cgroup_events", {})
+    if not isinstance(events, dict) or any(
+        type(value) is not int for value in events.values()
+    ):
+        raise ValueError("invalid cgroup_events")
+    return row
+
+
 def summarize_metrics(
     path: Path,
     reserve_mib: int,
@@ -337,17 +368,11 @@ def summarize_metrics(
     rows = []
     malformed = 0
     if path.is_file():
-        with path.open(encoding="utf-8") as stream:
+        with path.open("rb") as stream:
             for line in stream:
                 try:
-                    row = json.loads(line)
-                    if (
-                        not isinstance(row, dict)
-                        or "effective_available_mib" not in row
-                    ):
-                        raise ValueError("missing memory sample")
-                    rows.append(row)
-                except (ValueError, TypeError):
+                    rows.append(parse_metrics_sample(line))
+                except (TypeError, ValueError, OverflowError):
                     malformed += 1
     report: dict[str, Any] = {"samples": len(rows), "malformed_samples": malformed}
     if not rows:
