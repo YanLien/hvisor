@@ -16,7 +16,7 @@ export LIBC
 .PHONY: all help env tools driver clean tftp check-kdir check-config-change
 
 OUTPUT_DIR ?= output
-TFTP_DIR ?= ~/tftp
+TFTP_DIR ?= $(HOME)/tftp
 
 BUILD_VARS_STRING := arch=$(ARCH)-log=$(LOG)-debug=$(DEBUG)-virtio_gpu=$(VIRTIO_GPU)-virtio_scmi=$(VIRTIO_SCMI)-libc=$(LIBC)-kdir=$(KDIR)
 BUILD_CONFIG_FILE := $(OUTPUT_DIR)/.build_config
@@ -65,11 +65,13 @@ driver: env check-kdir check-config-change
 	cp linux/driver/hvisor.ko $(OUTPUT_DIR)
 
 tftp:
-	@mkdir -p $(OUTPUT_DIR)
-	@if [ -n "$(wildcard $(OUTPUT_DIR)/*)" ]; then \
-		cp $(OUTPUT_DIR)/* $(TFTP_DIR); \
+	@mkdir -p "$(OUTPUT_DIR)"
+	@set -e; set -- "$(OUTPUT_DIR)"/*; \
+	if [ -e "$$1" ] || [ -L "$$1" ]; then \
+		mkdir -p "$(TFTP_DIR)"; \
+		cp -- "$$@" "$(TFTP_DIR)/"; \
 		echo "Copied files to $(TFTP_DIR):"; \
-		ls -1 $(OUTPUT_DIR); \
+		ls -1 "$(OUTPUT_DIR)"; \
 	else \
 		echo "No files found in $(OUTPUT_DIR), skipping copy."; \
 	fi
