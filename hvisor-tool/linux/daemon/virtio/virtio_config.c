@@ -136,6 +136,10 @@ static int parse_virtio_zone_config(const cJSON *zone_json,
         return -1;
 
     cJSON *memory = SAFE_CJSON_GET_OBJECT_ITEM(zone_json, "memory_region");
+    if (memory && !cJSON_IsArray(memory)) {
+        log_error("memory_region must be an array");
+        return -1;
+    }
     int memory_num = SAFE_CJSON_GET_ARRAY_SIZE(memory);
     if (memory_num < 0 || memory_num > CONFIG_MAX_MEMORY_REGIONS)
         return -1;
@@ -147,6 +151,10 @@ static int parse_virtio_zone_config(const cJSON *zone_json,
             return -1;
 
     cJSON *devices = SAFE_CJSON_GET_OBJECT_ITEM(zone_json, "devices");
+    if (devices && !cJSON_IsArray(devices)) {
+        log_error("devices must be an array");
+        return -1;
+    }
     int device_num = SAFE_CJSON_GET_ARRAY_SIZE(devices);
     if (device_num < 0 || device_num > MAX_DEVS)
         return -1;
@@ -166,6 +174,10 @@ static int parse_virtio_config(const cJSON *root, VirtioConfig *cfg) {
         return parse_virtio_zone_config(root, &cfg->zones[0]);
     }
 
+    if (!cJSON_IsArray(zones)) {
+        log_error("zones must be an array");
+        return -1;
+    }
     int zone_num = SAFE_CJSON_GET_ARRAY_SIZE(zones);
     if (zone_num < 0 || zone_num > MAX_ZONES)
         return -1;
