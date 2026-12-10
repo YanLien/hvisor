@@ -232,12 +232,8 @@ impl<'a> HyperCall<'a> {
         }
 
         let boot_mode_pa = self.hv_get_real_pa(boot_mode_ipa);
-        let boot_mode = unsafe { &*(boot_mode_pa as *const HvZoneBootMode) };
-        if boot_mode.zone_id == 0 {
-            return hv_result_err!(EINVAL, "boot mode is not supported for the root zone");
-        }
-
-        set_zone_boot_mode(boot_mode.zone_id as usize, *boot_mode);
+        let boot_mode = unsafe { *(boot_mode_pa as *const HvZoneBootMode) };
+        set_zone_boot_mode(boot_mode)?;
         info!(
             "hv_zone_set_boot_mode: zone_id={}, multiboot_enabled={}, info_paddr={:#x}",
             boot_mode.zone_id, boot_mode.multiboot_enabled, boot_mode.multiboot_info_paddr

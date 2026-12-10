@@ -863,10 +863,16 @@ static ZONE_IRQ_LIFECYCLE: RwLock<()> = RwLock::new(());
 static ZONE_BOOT_MODES: Mutex<[Option<HvZoneBootMode>; MAX_ZONE_NUM]> =
     Mutex::new([None; MAX_ZONE_NUM]);
 
-pub fn set_zone_boot_mode(zone_id: usize, mode: HvZoneBootMode) {
-    if let Some(slot) = ZONE_BOOT_MODES.lock().get_mut(zone_id) {
-        *slot = Some(mode);
+pub fn set_zone_boot_mode(mode: HvZoneBootMode) -> HvResult {
+    if mode.zone_id == 0 {
+        return hv_result_err!(EINVAL, "boot mode is not supported for the root zone");
     }
+    let mut modes = ZONE_BOOT_MODES.lock();
+    let slot = modes
+        .get_mut(mode.zone_id as usize)
+        .ok_or_else(|| hv_err!(EINVAL, "zone ID exceeds the boot mode table"))?;
+    *slot = Some(mode);
+    Ok(())
 }
 
 pub fn zone_boot_mode(zone_id: usize) -> HvZoneBootMode {
@@ -1118,6 +1124,28 @@ pub fn zone_error() {
 
     zone.set_err();
     drop(zone);
+}
+
+#[test_case]
+fn test_zone_boot_mode_bounds() {
+    use crate::error::HvErrorNum::EINVAL;
+
+    let last = MAX_ZONE_NUM - 1;
+    let mode = HvZoneBootMode {
+        zone_id: last as u32,
+        multiboot_enabled: 1,
+        multiboot_info_paddr: 0x1000,
+    };
+    set_zone_boot_mode(mode).unwrap();
+    for zone_id in [0, MAX_ZONE_NUM as u32] {
+        let err = set_zone_boot_mode(HvZoneBootMode { zone_id, ..mode }).unwrap_err();
+        assert_eq!(err.num, EINVAL);
+    }
+    let saved = zone_boot_mode(last);
+    assert_eq!(saved.zone_id, mode.zone_id);
+    assert_eq!(saved.multiboot_enabled, mode.multiboot_enabled);
+    assert_eq!(saved.multiboot_info_paddr, mode.multiboot_info_paddr);
+    clear_zone_boot_mode(last);
 }
 
 #[test_case]
