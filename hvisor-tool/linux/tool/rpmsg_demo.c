@@ -140,13 +140,12 @@ int main() {
         goto out;
     }
 
-    memset(packet_buf, 0, sizeof(packet_buf));
-    ret = recv_msg(g_efd, 256, (char *)packet_buf, &packet_len);
-    printf("Receiving message: %s\n", packet_buf);
+    ret = recv_msg(g_efd, sizeof(packet_buf), packet_buf, &packet_len);
     if (ret < 0) {
         printf("recv_msg failed, ret = %d\n", ret);
         goto out;
     }
+    printf("Receiving message: %.*s\n", packet_len, packet_buf);
     return 0;
 
 out:
