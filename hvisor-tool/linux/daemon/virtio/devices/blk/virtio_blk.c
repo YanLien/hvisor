@@ -115,19 +115,19 @@ static int blk_do_flush(int fd) {
     return 0;
 }
 
-/**
- * VIRTIO_BLK_T_GET_ID — return the device identification string.
- *
- * Virtio descriptor layout: out_iov=[header], in_iov=[id_buf, status].
- * The string is NUL-terminated unless the buffer is exactly 20 bytes
- * (VIRTIO_BLK_ID_BYTES).
- *
- * @param iov  guest ID buffer (first in_iov entry)
- * @return     number of bytes written (= strlen + 1, capped at iov_len)
- */
-static ssize_t blk_do_get_id(struct iovec *iov) {
-    int n = snprintf(iov->iov_base, iov->iov_len, "hvisor-virblk");
-    return MIN(n + 1, (ssize_t)iov->iov_len);
+// The ID field is NUL-padded and may span several writable data buffers.
+static size_t blk_do_get_id(const struct iovec *iov, size_t count) {
+    static const char id[VIRTIO_BLK_ID_BYTES] = "hvisor-virblk";
+    size_t written = 0;
+
+    for (size_t i = 0; i < count && written < sizeof(id); i++) {
+        size_t len = MIN(iov[i].iov_len, sizeof(id) - written);
+        if (len) {
+            memcpy(iov[i].iov_base, id + written, len);
+            written += len;
+        }
+    }
+    return written;
 }
 
 /**
@@ -233,7 +233,7 @@ static void virtq_blk_handle_one_request(BlkDev *dev, VirtQueue *vq) {
         err = blk_do_flush(dev->img_fd);
         break;
     case VIRTIO_BLK_T_GET_ID:
-        wlen = blk_do_get_id(&vreq.in_iov[0]);
+        wlen = blk_do_get_id(vreq.in_iov, vreq.in_count - 1);
         break;
     default:
         err = EOPNOTSUPP;
