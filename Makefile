@@ -65,9 +65,14 @@ export BID
 export RUSTC_TARGET
 
 # Build paths
-build_path := target/$(RUSTC_TARGET)/$(MODE)
+target_dir := $(or $(CARGO_TARGET_DIR),target)
+build_path := $(target_dir)/$(RUSTC_TARGET)/$(MODE)
 hvisor_elf := $(build_path)/hvisor
 hvisor_bin := $(build_path)/hvisor.bin
+# Make splits prerequisites on spaces, even when shell recipes quote the path.
+empty :=
+space := $(empty) $(empty)
+hvisor_bin_target := $(subst $(space),\$(space),$(hvisor_bin))
 image_dir  := platform/$(ARCH)/$(BOARD)/image
 test_dir := ./platform/$(ARCH)/$(BOARD)/test
 perftest_tdownload := $(test_dir)/perftest/tdownload_all.sh
@@ -104,7 +109,7 @@ kconfig_python := tools/kconfig/.venv/bin/python
 # `all` must stay the first target: a bare `make` runs the first target in this file.
 # `vscode` is deliberately not a dependency: it only refreshes editor settings and
 # must never rewrite .config (or force a rebuild) as a side effect of a normal build.
-all: ensure_config gen_cargo_config $(hvisor_bin) check-hv-mem-overlap
+all: ensure_config gen_cargo_config $(hvisor_bin_target) check-hv-mem-overlap
 	@printf "\n"
 	@printf "$(COLOR_GREEN)$(COLOR_BOLD)hvisor build summary:$(COLOR_RESET)\n"
 	@printf "%-10s %s\n" "ARCH            =" "$(COLOR_BOLD)$(ARCH)$(COLOR_RESET)"
@@ -114,9 +119,9 @@ all: ensure_config gen_cargo_config $(hvisor_bin) check-hv-mem-overlap
 	@printf "%-10s %s\n" "DEFCONFIG       =" "$(COLOR_BOLD)platform/$(ARCH)/$(BOARD)/kconfig/defconfig$(COLOR_RESET)"
 	@printf "%-10s %s\n" "RUSTC_TARGET    =" "$(COLOR_BOLD)$(RUSTC_TARGET)$(COLOR_RESET)"
 	@printf "%-10s %s\n" "BUILD_PATH      =" "$(COLOR_BOLD)$(build_path)$(COLOR_RESET)"
-	@printf "%-10s %s\n" "HVISON_BIN_SIZE =" "$(COLOR_BOLD)$(shell du -h $(hvisor_bin) | cut -f1)$(COLOR_RESET)"
-	@start_addr=$$($(NM) $(hvisor_elf) | grep skernel | awk '{print $$1}'); \
-	 end_addr=$$($(NM) $(hvisor_elf) | grep __hv_end | awk '{print $$1}'); \
+	@printf "%-10s %s\n" "HVISON_BIN_SIZE =" "$(COLOR_BOLD)$(shell du -h "$(hvisor_bin)" | cut -f1)$(COLOR_RESET)"
+	@start_addr=$$($(NM) "$(hvisor_elf)" | grep skernel | awk '{print $$1}'); \
+	 end_addr=$$($(NM) "$(hvisor_elf)" | grep __hv_end | awk '{print $$1}'); \
 	 size=$$(echo "obase=16; ibase=16; $$(echo $$end_addr | tr 'a-z' 'A-Z') - $$(echo $$start_addr | tr 'a-z' 'A-Z')" | bc | tr 'A-Z' 'a-z'); \
 	 printf "%-10s %s\n" "START_ADDR      =" "$(COLOR_BOLD)0x$$start_addr$(COLOR_RESET)"; \
 	 printf "%-10s %s\n" "MEM_SIZE        =" "$(COLOR_BOLD)0x$$size$(COLOR_RESET)"; \
@@ -151,7 +156,7 @@ ensure_config:
 	fi
 
 defconfig: kconfig_venv
-	@rm -f $(hvisor_bin) $(hvisor_bin).tmp
+	@rm -f "$(hvisor_bin)" "$(hvisor_bin).tmp"
 	@$(kconfig_python) tools/kconfig/kconfig_cli.py defconfig
 
 menuconfig: kconfig_venv
@@ -166,9 +171,9 @@ gen_cargo_config:
 	./tools/kconfig/host_config.sh cargo
 	@printf "$(COLOR_GREEN)$(COLOR_BOLD)generating .cargo/config.toml success!$(COLOR_RESET)\n"
 
-check-hv-mem-overlap: $(hvisor_bin) platform/$(ARCH)/$(BOARD)/board.rs
+check-hv-mem-overlap: $(hvisor_bin_target) platform/$(ARCH)/$(BOARD)/board.rs
 	@printf "$(COLOR_GREEN)$(COLOR_BOLD)checking hvisor memory vs root zone regions...$(COLOR_RESET)\n"
-	@python3 tools/check_hv_mem_overlap.py $(hvisor_elf) platform/$(ARCH)/$(BOARD)/board.rs && \
+	@python3 tools/check_hv_mem_overlap.py "$(hvisor_elf)" platform/$(ARCH)/$(BOARD)/board.rs && \
 		printf "$(COLOR_GREEN)$(COLOR_BOLD)check passed!$(COLOR_RESET)\n" || \
 		(printf "$(COLOR_RED)$(COLOR_BOLD)OVERLAP DETECTED! See details above.$(COLOR_RESET)\n" && \
 		 false)
@@ -199,8 +204,8 @@ elf: ensure_config gen_cargo_config
 	cargo build $(build_args)
 
 disa:
-	readelf -a $(hvisor_elf) > hvisor-elf.txt
-	rust-objdump --disassemble --source --line-numbers $(hvisor_elf) > hvisor.asm
+	readelf -a "$(hvisor_elf)" > hvisor-elf.txt
+	rust-objdump --disassemble --source --line-numbers "$(hvisor_elf)" > hvisor.asm
 
 run: all
 	$(QEMU) $(QEMU_ARGS)
@@ -226,9 +231,9 @@ jlink-server:
 
 TFTP_DIR ?= ~/tftp
 
-cp: $(hvisor_bin)
+cp: $(hvisor_bin_target)
 	mkdir -p $(TFTP_DIR)
-	cp $(hvisor_bin) $(TFTP_DIR)/
+	cp "$(hvisor_bin)" $(TFTP_DIR)/
 
 test-pre: download-test-img
 	chmod +x platform/$(ARCH)/$(BOARD)/test/runner.sh
@@ -350,12 +355,12 @@ clean:
 
 # Remove every build artifact for the target selected by Make/.config.
 clean-arch:
-	rm -rf target/$(RUSTC_TARGET)
+	rm -rf "$(target_dir)/$(RUSTC_TARGET)"
 
 # Remove only hvisor artifacts for the target/MODE selected by Make/.config
 # (keeps dependency artifacts and .config).
 clean-hvisor:
-	rm -rf $(build_path)/build/hvisor-* $(build_path)/deps/hvisor-* $(build_path)/.fingerprint/hvisor-*
-	rm -f $(build_path)/hvisor $(build_path)/hvisor.d $(build_path)/hvisor.bin $(build_path)/hvisor.bin.tmp
+	rm -rf "$(build_path)"/build/hvisor-* "$(build_path)"/deps/hvisor-* "$(build_path)"/.fingerprint/hvisor-*
+	rm -f "$(build_path)"/hvisor "$(build_path)"/hvisor.d "$(build_path)"/hvisor.bin "$(build_path)"/hvisor.bin.tmp
 
 include platform/$(ARCH)/$(BOARD)/platform.mk

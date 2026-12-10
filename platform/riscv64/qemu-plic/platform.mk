@@ -17,7 +17,7 @@ QEMU_ARGS += -smp 4
 QEMU_ARGS += -m 4G
 QEMU_ARGS += -nographic
 
-QEMU_ARGS += -kernel $(hvisor_bin)
+QEMU_ARGS += -kernel "$(hvisor_bin)"
 QEMU_ARGS += -device loader,file="$(zone0_kernel)",addr=0x90000000,force-raw=on
 QEMU_ARGS += -device loader,file="$(zone0_dtb)",addr=0x8f000000,force-raw=on
 # QEMU_ARGS += -device loader,file="$(zone1_kernel)",addr=0x84000000,force-raw=on
@@ -50,5 +50,5 @@ QEMU_ARGS += -device virtio-blk-pci,drive=hd1,disable-legacy=on,disable-modern=o
 # #QEMU_ARGS +=		 -device virtio-serial-port -chardev pty,id=serial3 -device virtconsole,chardev=serial3
 # QEMU_ARGS +=		 -device virtio-serial-device -chardev pty,id=serial3 -device virtconsole,chardev=serial3
 
-$(hvisor_bin): elf
-	$(OBJCOPY) $(hvisor_elf) --strip-all -O binary $@
+$(hvisor_bin_target): elf
+	$(OBJCOPY) "$(hvisor_elf)" --strip-all -O binary "$@"

@@ -21,5 +21,5 @@ HVISOR_ENTRY_PA := 0x9000000080000000
 # QEMU_ARGS += -device loader,file="$(zone0_kernel)",addr=0x90000000,force-raw=on
 # QEMU_ARGS += -device loader,file="$(zone0_dtb)",addr=0x8f000000,force-raw=on
 
-$(hvisor_bin): elf
-	$(OBJCOPY) $(hvisor_elf) --strip-all -O binary $@
+$(hvisor_bin_target): elf
+	$(OBJCOPY) "$(hvisor_elf)" --strip-all -O binary "$@"

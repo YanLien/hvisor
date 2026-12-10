@@ -4,7 +4,7 @@
 # according to petalinux-boot qemu
 # however we must use petalinux-boot qemu to use it because it need some background servers ?
 
-$(hvisor_bin): elf
+$(hvisor_bin_target): elf
 	@if ! command -v mkimage > /dev/null; then \
 		if [ "$(shell uname)" = "Linux" ]; then \
 			echo "mkimage not found. Installing using apt..."; \
@@ -17,11 +17,11 @@ $(hvisor_bin): elf
 			exit 1; \
 		fi; \
 	fi && \
-	$(OBJCOPY) $(hvisor_elf) --strip-all -O binary $(hvisor_bin).tmp && \
+	$(OBJCOPY) "$(hvisor_elf)" --strip-all -O binary "$(hvisor_bin).tmp" && \
 	mkimage -n hvisor_img -A arm64 -O linux -C none -T kernel -a 0x40400000 \
-	-e 0x40400000 -d $(hvisor_bin).tmp $(hvisor_bin)
+	-e 0x40400000 -d "$(hvisor_bin).tmp" "$(hvisor_bin)"
 
-HVISOR_BIN_FULL_PATH = $(shell readlink -f $(hvisor_bin))
+HVISOR_BIN_FULL_PATH = $(shell readlink -f "$(hvisor_bin)")
 DEFAULT_PETALINUX_PROJECT_PATH = /home/wheatfox/Documents/Code/petalinux_projects/wheatfox_hw0
 DEFAULT_PETALINUX_SDK_PATH = /home/wheatfox/petalinux_sdk
 
@@ -59,7 +59,7 @@ else
 	PETALINUX_PROJECT_PATH = $(PETALINUX_PROJECT_PATH)
 endif
 
-HVISOR_TMP_PATH = $(shell readlink -f $(hvisor_bin).tmp)
+HVISOR_TMP_PATH = $(shell readlink -f "$(hvisor_bin).tmp")
 GCC_OBJCOPY = aarch64-linux-gnu-objcopy
 
 .PHONY: dtb
@@ -67,12 +67,12 @@ dtb:
 	make -C $(image_dir)/dts
 
 .PHONY: gen-fit
-gen-fit: $(hvisor_bin) dtb
+gen-fit: $(hvisor_bin_target) dtb
 	@if [ ! -f $(image_dir)/its/fitImage.its ]; then \
 		echo "Error: ITS file not found at $(image_dir)/its/fitImage.its"; \
 		exit 1; \
 	fi
-	$(OBJCOPY) $(hvisor_elf) --strip-all -O binary $(HVISOR_TMP_PATH)
+	$(OBJCOPY) "$(hvisor_elf)" --strip-all -O binary "$(HVISOR_TMP_PATH)"
 # now we need to create the vmlinux.bin
 	$(GCC_OBJCOPY) $(ROOT_LINUX_IMAGE) --strip-all -O binary $(ROOT_LINUX_IMAGE_BIN)
 	@sed \
@@ -92,7 +92,7 @@ EXTRA_QEMU_ARGS += -device loader,file=$(TARGET_FIT_IMAGE_PATH),addr=0x10000000,
 EXTRA_QEMU_ARGS += -drive file=$(ROOT_LINUX_SD_IMG),format=raw,if=sd
 
 .PHONY: run-pl-qemu
-run-pl-qemu: $(hvisor_bin) gen-fit
+run-pl-qemu: $(hvisor_bin_target) gen-fit
 	@echo "Running petalinux qemu..."
 # petalinux only works in bash
 # it will open a gdb server on tcp:localhost:9000

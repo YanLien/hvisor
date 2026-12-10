@@ -38,9 +38,9 @@ QEMU_ARGS += -drive file=$(image_dir)/virtdisk/hvisor.iso,format=raw,index=0,med
 # QEMU_ARGS += -device loader,file="$(zone0_initrd)",addr=0x20000000,force-raw=on
 # QEMU_ARGS += -append "initrd_size=$(shell stat -c%s $(zone0_initrd))"
 
-$(hvisor_bin): elf boot
-	$(OBJCOPY) $(hvisor_elf) --strip-all -O binary $@
-	cp $(hvisor_elf) $(image_dir)/iso/boot
+$(hvisor_bin_target): elf boot
+	$(OBJCOPY) "$(hvisor_elf)" --strip-all -O binary "$@"
+	cp "$(hvisor_elf)" $(image_dir)/iso/boot
 	mkdir -p $(image_dir)/iso/boot/kernel
 
 	if [ -f $(zone0_boot) ]; then \
